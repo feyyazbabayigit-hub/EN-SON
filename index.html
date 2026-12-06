@@ -7333,7 +7333,6 @@ window.renderHomeRecentTransactions = renderHomeRecentTransactions;
         const catMaterials = categories[cat] || [];
         const isOpen = !!openCategories[cat];
         
-        const safeCatId = cat.replace(/[^a-zA-Z0-9_-]/g, '_');
        const escapedCatName = escapeForInlineHandler(cat);
 
         return `
@@ -7358,7 +7357,7 @@ window.renderHomeRecentTransactions = renderHomeRecentTransactions;
             ${isOpen ? `
               <div class="border-t border-[var(--border-color)] bg-[var(--bg-main)] p-4 space-y-3 transition-colors duration-300">
                 <form onsubmit="window.addCustomItemToCategory(event, '${escapedCatName}')" class="flex gap-2 mb-3">
-                  <input type="text" id="newCatItemInput_${safeCatId}" placeholder="Yeni örnek ürün/hizmet ekle..." required class="flex-1 rounded-lg px-3 py-1.5 text-xs focus:outline-none transition-colors duration-300">
+                  <input type="text" placeholder="Yeni örnek ürün/hizmet ekle..." required class="flex-1 rounded-lg px-3 py-1.5 text-xs focus:outline-none transition-colors duration-300">
                   <button type="submit" class="bg-[var(--accent)] hover:opacity-90 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition shadow cursor-pointer">
                     <i class="fa-solid fa-plus mr-1"></i> Ekle
                   </button>
@@ -7444,21 +7443,54 @@ function commitWithMemoryRollback(rollbackFn) {
 }
 
 
+function cleanCategoryName(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .normalize('NFC')
+    .replace(/[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function categoryCompareKey(value) {
+  return cleanCategoryName(value).toLocaleLowerCase('tr-TR');
+}
+
     function addNewMainCategory(e) {
   e.preventDefault();
 
   const input = document.getElementById('newMainCategoryInput');
   if (!input) return;
 
-  const catName = input.value.trim();
-  if (!catName) return;
+ const catName = cleanCategoryName(input.value);
+if (!catName) return;
+const blockedCategoryKeys = Object.getOwnPropertyNames(Object.prototype);
 
-  if (appData.categoriesData[catName]) {
-    showToast('Bu isimde bir kategori zaten mevcut!', 'error');
-    return;
-  }
+if (
+  catName === '__proto__' ||
+  blockedCategoryKeys.some(
+    key => key.toLocaleLowerCase('tr-TR') === catName.toLocaleLowerCase('tr-TR')
+  )
+) {
+  showToast('Bu kategori adı kullanılamaz. Lütfen farklı bir ad girin.', 'error');
+  return;
+}
 
-  const categoriesBackup = cloneCategoriesData();
+if (appData.categoriesData[catName]) {
+  showToast('Bu isimde bir kategori zaten mevcut!', 'error');
+  return;
+}
+
+const newCompareKey = categoryCompareKey(catName);
+const isDuplicate = Object.keys(appData.categoriesData).some(
+  existingName => categoryCompareKey(existingName) === newCompareKey
+);
+
+if (isDuplicate) {
+  showToast('Bu isimde bir kategori zaten mevcut!', 'error');
+  return;
+}
+
+const categoriesBackup = cloneCategoriesData();
   const hadOpenEntry = Object.prototype.hasOwnProperty.call(openCategories, catName);
   const previousOpenValue = openCategories[catName];
 
@@ -7519,11 +7551,10 @@ function commitWithMemoryRollback(rollbackFn) {
     function addCustomItemToCategory(event, catName) {
   event.preventDefault();
 
-  const safeCatId = catName.replace(/[^a-zA-Z0-9_-]/g, '_');
-  const inputEl = document.getElementById(`newCatItemInput_${safeCatId}`);
-  if (!inputEl) return;
+  const inputEl = event.currentTarget.querySelector('input');
+if (!inputEl) return;
 
-  const itemName = inputEl.value.trim();
+  const itemName = cleanCategoryName(inputEl.value);
   if (!itemName) return;
 
   const categoriesBackup = cloneCategoriesData();
@@ -7532,9 +7563,11 @@ function commitWithMemoryRollback(rollbackFn) {
     appData.categoriesData[catName] = [];
   }
 
-  const exists = appData.categoriesData[catName].some(
-    item => item.toLowerCase() === itemName.toLowerCase()
-  );
+  const normalizedItemName = itemName.toLocaleLowerCase('tr-TR');
+
+const exists = appData.categoriesData[catName].some(
+  item => cleanCategoryName(item).toLocaleLowerCase('tr-TR') === normalizedItemName
+);
 
   if (!exists) {
     appData.categoriesData[catName].push(itemName);
