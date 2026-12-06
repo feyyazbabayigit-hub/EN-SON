@@ -3539,29 +3539,42 @@ if (tabName === 'home') {
       }
     }
 
-    function updateInlineCategoryOptions() {
-      const stageEl = document.getElementById('inlineMatStage');
-      const categorySelect = document.getElementById('inlineMatCategory');
-      if (!stageEl || !categorySelect) return;
+    
+function updateInlineCategoryOptions() {
+  const stageEl = document.getElementById('inlineMatStage');
+  const categorySelect = document.getElementById('inlineMatCategory');
+  if (!stageEl || !categorySelect) return;
 
-      const allowedCategories = ["Kaba İnşaat", "İnce İnşaat", "İşçilik", "Proje ve Ruhsat"];
-      const availableCategories = Object.keys(appData.categoriesData);
-      const mainCategories = availableCategories.length > 0 ? availableCategories : allowedCategories;
+  const mainCategories = Object.keys(appData.categoriesData || {});
+  const currentStage = stageEl.value;
+  const currentCategoryVal = categorySelect.value;
 
-      if (stageEl.options.length !== mainCategories.length || Array.from(stageEl.options).some((opt, idx) => opt.value !== mainCategories[idx])) {
-        stageEl.innerHTML = mainCategories.map(cat => `<option value="${escapeHTML(cat)}">${escapeHTML(cat)}</option>`).join('');
-      }
+  stageEl.innerHTML = mainCategories.map(cat =>
+    `<option value="${escapeHTML(cat)}">${escapeHTML(cat)}</option>`
+  ).join('');
 
-      const currentStage = stageEl.value || mainCategories[0] || '';
-      const currentCategoryVal = categorySelect.value;
-      const subItems = appData.categoriesData[currentStage] || [];
+  if (mainCategories.includes(currentStage)) {
+    stageEl.value = currentStage;
+  } else if (mainCategories.length > 0) {
+    stageEl.value = mainCategories[0];
+  }
 
-      categorySelect.innerHTML = subItems.map(item => `<option value="${escapeHTML(item)}">${escapeHTML(item)}</option>`).join('');
-      
-      if (currentCategoryVal && subItems.includes(currentCategoryVal)) {
-        categorySelect.value = currentCategoryVal;
-      }
-    }
+  const selectedStage = stageEl.value;
+  const subItems = Array.isArray(appData.categoriesData[selectedStage])
+    ? appData.categoriesData[selectedStage]
+    : [];
+
+  categorySelect.innerHTML = subItems.length > 0
+    ? subItems.map(item =>
+        `<option value="${escapeHTML(item)}">${escapeHTML(item)}</option>`
+      ).join('')
+    : '<option value="" disabled selected>Bu kategoride kalem yok</option>';
+
+  if (currentCategoryVal && subItems.includes(currentCategoryVal)) {
+    categorySelect.value = currentCategoryVal;
+  }
+}
+
     // 🧠 1. Planlama Kategorilerini Doldurma Fonksiyonu
     function populatePlanningCategoryDropdowns() {
       const categorySelect = document.getElementById('planMatCategory');
@@ -4334,36 +4347,61 @@ function switchSimSubTab(subTab) {
 
 
 
-       function handleInlineMaterialSubmit(e) {
-      e.preventDefault();
-      const stage = document.getElementById('inlineMatStage').value || 'Kaba İnşaat';
-      const name = document.getElementById('inlineMatCategory').value;
-      const amount = Math.max(0, parseFloat(document.getElementById('inlineMatAmount').value) || 0);
-      const unit = document.getElementById('inlineMatUnit').value;
-      const unitPrice = Math.max(0, parseFloat(document.getElementById('inlineMatUnitPrice').value) || 0);
+       
 
-      const newMaterial = {
-        id: Date.now(),
-        stage: stage,
-        name: name,
-        amount: amount,
-        unit: unit,
-        unitPrice: unitPrice,
-        totalPrice: amount * unitPrice,
-        purchased: false,
-        paidAmount: 0,
-        debtAmount: 0,
-        note: '',
-        date: getTurkeyLocalDate()
-      };
+function handleInlineMaterialSubmit(e) {
+  e.preventDefault();
 
-      materials.push(newMaterial);
-      saveData();
-      renderMaterialsList();
-      showToast('Malzeme listeye eklendi.', 'success');
-      e.target.reset();
-      updateInlineCategoryOptions();
-    }
+  const stage = document.getElementById('inlineMatStage').value;
+  const name = document.getElementById('inlineMatCategory').value;
+  const amount = Math.max(0, parseFloat(document.getElementById('inlineMatAmount').value) || 0);
+  const unit = document.getElementById('inlineMatUnit').value;
+  const unitPrice = Math.max(0, parseFloat(document.getElementById('inlineMatUnitPrice').value) || 0);
+
+  if (!stage || !Object.prototype.hasOwnProperty.call(appData.categoriesData, stage)) {
+    showToast('Lütfen geçerli bir kategori seçin. Kategori yoksa önce Kategoriler sekmesinden ekleyin.', 'error');
+    return;
+  }
+
+  if (!name || !name.trim()) {
+    showToast('Bu kategoride kalem yok. Önce Kategoriler sekmesinden bir kalem ekleyin.', 'error');
+    return;
+  }
+
+  if (amount <= 0) {
+    showToast('Lütfen sıfırdan büyük bir miktar girin.', 'error');
+    return;
+  }
+
+  const newMaterial = {
+    id: Date.now(),
+    stage: stage,
+    name: name,
+    amount: amount,
+    unit: unit,
+    unitPrice: unitPrice,
+    totalPrice: amount * unitPrice,
+    purchased: false,
+    paidAmount: 0,
+    debtAmount: 0,
+    note: '',
+    date: getTurkeyLocalDate()
+  };
+
+  materials.push(newMaterial);
+
+  if (!commitWithMemoryRollback(() => {
+    const failedIndex = materials.indexOf(newMaterial);
+    if (failedIndex !== -1) materials.splice(failedIndex, 1);
+  })) return;
+
+  renderMaterialsList();
+  showToast('Malzeme listeye eklendi.', 'success');
+  e.target.reset();
+  updateInlineCategoryOptions();
+}
+
+
 
 
     function togglePurchaseModal(show) {
@@ -4693,26 +4731,46 @@ function switchSimSubTab(subTab) {
       renderMaterialsList();
     }
 
-    function saveEditingMaterial(id) {
-      const amountInput = document.getElementById(`editAmount_${id}`);
-      const priceInput = document.getElementById(`editPrice_${id}`);
-      if (!amountInput || !priceInput) return;
+   
+function saveEditingMaterial(id) {
+  const amountInput = document.getElementById(`editAmount_${id}`);
+  const priceInput = document.getElementById(`editPrice_${id}`);
 
-      const newAmount = Math.max(0, parseFloat(amountInput.value) || 0);
-      const newPrice = Math.max(0, parseFloat(priceInput.value) || 0);
+  if (!amountInput || !priceInput) return;
 
-      const targetIndex = materials.findIndex(m => m.id == id);
-      if (targetIndex !== -1) {
-        materials[targetIndex].amount = newAmount;
-        materials[targetIndex].unitPrice = newPrice;
-        materials[targetIndex].totalPrice = newAmount * newPrice;
+  const newAmount = Math.max(0, parseFloat(amountInput.value) || 0);
+  const newPrice = Math.max(0, parseFloat(priceInput.value) || 0);
 
-        saveData();
-        editingCardId = null;
-        renderMaterialsList();
-        showToast('Malzeme güncellendi.', 'success');
-      }
-    }
+  if (newAmount <= 0) {
+    showToast('Lütfen sıfırdan büyük bir miktar girin.', 'error');
+    return;
+  }
+
+  const targetIndex = materials.findIndex(m => m.id == id);
+
+  if (targetIndex !== -1) {
+    const targetMaterial = materials[targetIndex];
+
+    const previousValues = {
+      amount: targetMaterial.amount,
+      unitPrice: targetMaterial.unitPrice,
+      totalPrice: targetMaterial.totalPrice
+    };
+
+    targetMaterial.amount = newAmount;
+    targetMaterial.unitPrice = newPrice;
+    targetMaterial.totalPrice = newAmount * newPrice;
+
+    if (!commitWithMemoryRollback(() => {
+      Object.assign(targetMaterial, previousValues);
+    })) return;
+
+    editingCardId = null;
+    renderMaterialsList();
+    showToast('Malzeme güncellendi.', 'success');
+  }
+}
+
 
     function savePlanningMaterialEdit(id) {
       const categorySelect = document.getElementById(`editMatCategory_${id}`);
@@ -4769,34 +4827,42 @@ function switchSimSubTab(subTab) {
       }
     }
 
-        function deleteMaterial(id) {
-      const target = materials.find(m => m.id == id);
-      if (!target) return;
+       function deleteMaterial(id) {
+  const target = materials.find(m => m.id == id);
+  if (!target) return;
 
-      // 🛡️ Satın alma kaydı olan malzeme silinemez (cari borç/ödeme bütünlüğü için)
-      const linkedPurchases = Array.isArray(purchases)
-        ? purchases.filter(p => p && p.materialId !== null && p.materialId !== undefined &&
-            String(p.materialId).trim() === String(target.id).trim())
-        : [];
+  const linkedPurchases = Array.isArray(purchases)
+    ? purchases.filter(p => p && p.materialId !== null && p.materialId !== undefined &&
+        String(p.materialId).trim() === String(target.id).trim())
+    : [];
 
-      if (linkedPurchases.length > 0) {
-        alert(
-          `⚠️ "${target.name}" malzemesi silinemez!\n\n` +
-          `Bu malzemeye ait ${linkedPurchases.length} adet satın alma kaydı bulunuyor.\n\n` +
-          `Satın alma, cari borç ve ödeme kayıtlarının bütünlüğü bozulmaması için ` +
-          `önce bu kayıtların değerlendirilmesi gerekir.`
-        );
-        return;
-      }
+  if (linkedPurchases.length > 0) {
+    alert(
+      `⚠️ "${target.name}" malzemesi silinemez!\n\n` +
+      `Bu malzemeye ait ${linkedPurchases.length} adet satın alma kaydı bulunuyor.\n\n` +
+      `Satın alma, cari borç ve ödeme kayıtlarının bütünlüğü bozulmaması için ` +
+      `önce bu kayıtların değerlendirilmesi gerekir.`
+    );
+    return;
+  }
 
-      if (confirm(`"${target.name}" malzemesini silmek istediğinize emin misiniz?`)) {
-        materials = materials.filter(m => m.id != id);
-        if (editingCardId == id) editingCardId = null;
-        saveData();
-        renderMaterialsList();
-        showToast('Malzeme silindi.', 'error');
-      }
-    }
+  if (confirm(`"${target.name}" malzemesini silmek istediğinize emin misiniz?`)) {
+    const previousMaterials = materials;
+    const previousEditingCardId = editingCardId;
+
+    materials = materials.filter(m => m.id != id);
+
+    if (editingCardId == id) editingCardId = null;
+
+    if (!commitWithMemoryRollback(() => {
+      materials = previousMaterials;
+      editingCardId = previousEditingCardId;
+    })) return;
+
+    renderMaterialsList();
+    showToast('Malzeme silindi.', 'error');
+  }
+}
 
     function renderMaterialsList() {
       const container = document.getElementById('materialListContainer');
@@ -7341,94 +7407,167 @@ function refreshCategoryViews() {
   updateBudgetSubItemsList();
 }
 
-    function addNewMainCategory(e) {
-      e.preventDefault();
-      const input = document.getElementById('newMainCategoryInput');
-      if (!input) return;
 
-      const catName = input.value.trim();
-      if (!catName) return;
+function cloneCategoriesData() {
+  return JSON.parse(JSON.stringify(appData.categoriesData));
+}
 
-      if (appData.categoriesData[catName]) {
-        showToast('Bu isimde bir kategori zaten mevcut!', 'error');
-        return;
-      }
+function commitWithMemoryRollback(rollbackFn) {
+  try {
+    saveData();
+    return true;
+  } catch (saveErr) {
+    console.error('Kayıt başarısız, bellekteki değişiklik geri alınıyor:', saveErr);
 
-      appData.categoriesData[catName] = [];
-      openCategories[catName] = true;
-      saveData();
-      refreshCategoryViews();
-      input.value = '';
-      showToast(`"${catName}" kategorisi başarıyla eklendi.`, 'success');
+    let rollbackSucceeded = false;
+
+    try {
+      rollbackFn();
+      rollbackSucceeded = true;
+    } catch (rollbackErr) {
+      console.error('Bellek geri alma hatası:', rollbackErr);
     }
+
+    try {
+      showToast(
+        rollbackSucceeded
+          ? 'Kayıt başarısız oldu, değişiklik geri alındı. Lütfen tekrar deneyin.'
+          : 'Kayıt başarısız oldu; bellek geri alma sırasında da hata oluştu. Lütfen uygulama durumunu kontrol edin.',
+        'error'
+      );
+    } catch (toastErr) {
+      console.error('Kayıt hatası bildirimi gösterilemedi:', toastErr);
+    }
+
+    return false;
+  }
+}
+
+
+    function addNewMainCategory(e) {
+  e.preventDefault();
+
+  const input = document.getElementById('newMainCategoryInput');
+  if (!input) return;
+
+  const catName = input.value.trim();
+  if (!catName) return;
+
+  if (appData.categoriesData[catName]) {
+    showToast('Bu isimde bir kategori zaten mevcut!', 'error');
+    return;
+  }
+
+  const categoriesBackup = cloneCategoriesData();
+  const hadOpenEntry = Object.prototype.hasOwnProperty.call(openCategories, catName);
+  const previousOpenValue = openCategories[catName];
+
+  appData.categoriesData[catName] = [];
+  openCategories[catName] = true;
+
+  if (!commitWithMemoryRollback(() => {
+    appData.categoriesData = categoriesBackup;
+
+    if (hadOpenEntry) openCategories[catName] = previousOpenValue;
+    else delete openCategories[catName];
+  })) return;
+
+  refreshCategoryViews();
+  input.value = '';
+  showToast(`"${catName}" kategorisi başarıyla eklendi.`, 'success');
+}
 
     function deleteMainCategory(catName) {
-      const linkedMaterials = (materials || []).filter(m => m.stage === catName);
-      const linkedPurchases = (purchases || []).filter(p => p.stage === catName);
-      const linkedBudget = (budgetTransactions || []).filter(b => b.category === catName);
-      const totalDependencies = linkedMaterials.length + linkedPurchases.length + linkedBudget.length;
+  const linkedMaterials = (materials || []).filter(m => m.stage === catName);
+  const linkedPurchases = (purchases || []).filter(p => p.stage === catName);
+  const linkedBudget = (budgetTransactions || []).filter(b => b.category === catName);
 
-      if (totalDependencies > 0) {
-        alert(
-          `⚠️ "${catName}" kategorisi silinemez!\n\n` +
-          `Bu kategoriye bağlı;\n` +
-          `- ${linkedMaterials.length} adet malzeme kartı\n` +
-          `- ${linkedPurchases.length} adet satın alma kaydı\n` +
-          `- ${linkedBudget.length} adet bütçe/kasa hareketi bulunuyor.\n\n` +
-          `Lütfen önce bu kayıtları silin.`
-        );
-        return;
-      }
+  const totalDependencies = linkedMaterials.length + linkedPurchases.length + linkedBudget.length;
 
-      if (!confirm(`"${catName}" ana kategorisini silmek istediğinize emin misiniz?`)) return;
+  if (totalDependencies > 0) {
+    alert(
+      `⚠️ "${catName}" kategorisi silinemez!\n\n` +
+      `Bu kategoriye bağlı;\n` +
+      `- ${linkedMaterials.length} adet malzeme kartı\n` +
+      `- ${linkedPurchases.length} adet satın alma kaydı\n` +
+      `- ${linkedBudget.length} adet bütçe/kasa hareketi bulunuyor.\n\n` +
+      `Lütfen önce bu kayıtları silin.`
+    );
+    return;
+  }
 
-      delete appData.categoriesData[catName];
-      delete openCategories[catName];
-      
-      saveData();
-      refreshCategoryViews();
-      showToast(`"${catName}" kategorisi silindi.`, 'error');
-    }
+  if (!confirm(`"${catName}" ana kategorisini silmek istediğinize emin misiniz?`)) return;
+
+  const categoriesBackup = cloneCategoriesData();
+  const hadOpenEntry = Object.prototype.hasOwnProperty.call(openCategories, catName);
+  const previousOpenValue = openCategories[catName];
+
+  delete appData.categoriesData[catName];
+  delete openCategories[catName];
+
+  if (!commitWithMemoryRollback(() => {
+    appData.categoriesData = categoriesBackup;
+
+    if (hadOpenEntry) openCategories[catName] = previousOpenValue;
+    else delete openCategories[catName];
+  })) return;
+
+  refreshCategoryViews();
+  showToast(`"${catName}" kategorisi silindi.`, 'error');
+}
 
     function addCustomItemToCategory(event, catName) {
-      event.preventDefault();
-      
-      const safeCatId = catName.replace(/[^a-zA-Z0-9_-]/g, '_');
-      const inputEl = document.getElementById(`newCatItemInput_${safeCatId}`);
-      if (!inputEl) return;
+  event.preventDefault();
 
-      const itemName = inputEl.value.trim();
-      if (!itemName) return;
+  const safeCatId = catName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const inputEl = document.getElementById(`newCatItemInput_${safeCatId}`);
+  if (!inputEl) return;
 
-      if (!appData.categoriesData[catName]) {
-        appData.categoriesData[catName] = [];
-      }
+  const itemName = inputEl.value.trim();
+  if (!itemName) return;
 
-      const exists = appData.categoriesData[catName].some(
-        item => item.toLowerCase() === itemName.toLowerCase()
-      );
+  const categoriesBackup = cloneCategoriesData();
 
-      if (!exists) {
-        appData.categoriesData[catName].push(itemName);
-        saveData();
-        refreshCategoryViews();
-        showToast(`"${itemName}" kalemi eklendi.`, 'success');
-      } else {
-        showToast("Bu ürün veya hizmet bu kategoride zaten mevcut!", 'error');
-      }
-    }
+  if (!appData.categoriesData[catName]) {
+    appData.categoriesData[catName] = [];
+  }
+
+  const exists = appData.categoriesData[catName].some(
+    item => item.toLowerCase() === itemName.toLowerCase()
+  );
+
+  if (!exists) {
+    appData.categoriesData[catName].push(itemName);
+
+    if (!commitWithMemoryRollback(() => {
+      appData.categoriesData = categoriesBackup;
+    })) return;
+
+    refreshCategoryViews();
+    showToast(`"${itemName}" kalemi eklendi.`, 'success');
+  } else {
+    showToast("Bu ürün veya hizmet bu kategoride zaten mevcut!", 'error');
+  }
+}
 
     function removeCategoryItem(catName, itemName) {
-      if (!confirm(`"${itemName}" ürününü süzgeçten silmek istiyor musunuz?`)) return;
+  if (!confirm(`"${itemName}" ürününü süzgeçten silmek istiyor musunuz?`)) return;
 
-      if (appData.categoriesData[catName]) {
-        appData.categoriesData[catName] = appData.categoriesData[catName].filter(i => i !== itemName);
-        saveData();
-        refreshCategoryViews();
-        showToast('Kalem silindi.', 'error');
-      }
-    }
+  if (appData.categoriesData[catName]) {
+    const categoriesBackup = cloneCategoriesData();
 
+    appData.categoriesData[catName] = appData.categoriesData[catName].filter(
+      i => i !== itemName
+    );
+
+    if (!commitWithMemoryRollback(() => {
+      appData.categoriesData = categoriesBackup;
+    })) return;
+
+    refreshCategoryViews();
+    showToast('Kalem silindi.', 'error');
+  }
+}
     // 🧠 EKSİKSİZ VE DİNAMİK SİSTEM VERİLERİNİ YEDEKLEME FONKSİYONU
   function exportSystemData() {
   try {
