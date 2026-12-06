@@ -6762,8 +6762,8 @@ const sortedTxs = filteredTransactions;
       const homeDebtEl = document.getElementById('homeTotalDebtDisplay');
       const homeCashEl = document.getElementById('homeNetCashDisplay');
 
-      const totalIncome = budgetTransactions.filter(t => t.type === 'INCOME').reduce((acc, t) => acc + t.amount, 0);
-      const totalExpense = budgetTransactions.filter(t => t.type === 'EXPENSE').reduce((acc, t) => acc + t.amount, 0);
+      const totalIncome = budgetTransactions.filter(t => t.type === 'INCOME').reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+const totalExpense = budgetTransactions.filter(t => t.type === 'EXPENSE').reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
       
            const debtCache = new Map();
       let totalDebt = 0;
@@ -6818,7 +6818,12 @@ const sortedTxs = filteredTransactions;
               if (debtCache.has(cacheKey)) {
                 remainingForThisPurchase = debtCache.get(cacheKey);
               } else {
-                remainingForThisPurchase = calculateRemainingDebtForRecord(foundCari, p.debtId || p.id);
+                try {
+  remainingForThisPurchase = calculateRemainingDebtForRecord(foundCari, p.debtId || p.id);
+} catch (debtErr) {
+  console.error('Ana sayfa: borç doğrulanamadı, kayıtlı tutar kullanıldı:', debtErr);
+  remainingForThisPurchase = Number(p.debtAmount) || 0;
+}
                 debtCache.set(cacheKey, remainingForThisPurchase);
               }
             }
@@ -6826,7 +6831,35 @@ const sortedTxs = filteredTransactions;
           totalDebt += remainingForThisPurchase;
         });
       }
+      const countedDebtKeys = new Set(
+        (purchases || []).map(p => String(p.debtId || p.id).trim())
+      );
 
+      (cariList || []).forEach(c => {
+        (Array.isArray(c && c.transactions) ? c.transactions : []).forEach(t => {
+          if (!t || t.type !== 'DEBT') return;
+
+          const hasDebtId =
+            t.debtId !== null &&
+            t.debtId !== undefined &&
+            String(t.debtId).trim() !== '';
+
+          const key = String(hasDebtId ? t.debtId : t.id).trim();
+
+          if (!key || countedDebtKeys.has(key)) return;
+
+          countedDebtKeys.add(key);
+
+          try {
+            totalDebt += calculateRemainingDebtForRecord(c, key);
+          } catch (debtErr) {
+            console.error(
+              'Ana sayfa: elle eklenen borç hesaplanamadı:',
+              debtErr
+            );
+          }
+        });
+      });
       const netCash = totalIncome - totalExpense;
 
       if (homeIncomeEl) homeIncomeEl.textContent = formatCurrency(totalIncome);
@@ -8727,22 +8760,26 @@ function renderAnalyticsCategoryChart() {
   ];
 
   const totals = categoryMap.map(() => 0);
-  const txList = Array.isArray(budgetTransactions) ? budgetTransactions : [];
+let otherTotal = 0;
+const txList = Array.isArray(budgetTransactions) ? budgetTransactions : [];
 
-  txList.forEach(t => {
-    if (!t || t.type !== 'EXPENSE') return;
+txList.forEach(t => {
+  if (!t || t.type !== 'EXPENSE') return;
 
-    const idx = categoryMap.findIndex(item => item.key === t.category);
-    if (idx === -1) return;
+  const amt = Number(t.amount);
+  if (!Number.isFinite(amt) || amt <= 0) return;
 
-    const amt = Number(t.amount);
-    if (!Number.isFinite(amt) || amt <= 0) return;
+  const idx = categoryMap.findIndex(item => item.key === t.category);
 
-    totals[idx] += amt;
-  });
+  if (idx === -1) {
+    otherTotal += amt;
+    return;
+  }
 
+  totals[idx] += amt;
+});
   const maxTotal = Math.max(...totals);
-  const grandTotal = totals.reduce((sum, amount) => sum + amount, 0);
+ const grandTotal = totals.reduce((sum, amount) => sum + amount, 0) + otherTotal;
 
   // Genel toplam gider
   const totalEl = document.getElementById('analyticsCategoryChartTotal');
