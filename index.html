@@ -1534,7 +1534,187 @@
   </div>
 
   <div id="workProgramContent" class="space-y-4">
-    <!-- İş Programı özellikleri buraya eklenecek -->
+    
+    <!-- İŞ PROGRAMI ÖZET PANELİ -->
+<div class="grid grid-cols-2 gap-3">
+
+  <div class="theme-card rounded-xl p-3 border border-[var(--border-color)]">
+    <p class="text-xs text-[var(--text-muted)]">Toplam Görev</p>
+    <p id="workSummaryTotal" class="text-2xl font-bold text-[var(--text-main)]">0</p>
+  </div>
+
+  <div class="theme-card rounded-xl p-3 border border-[var(--border-color)]">
+    <p class="text-xs text-[var(--text-muted)]">Devam Ediyor</p>
+    <p id="workSummaryOngoing" class="text-2xl font-bold text-blue-500">0</p>
+  </div>
+
+  <div class="theme-card rounded-xl p-3 border border-[var(--border-color)]">
+    <p class="text-xs text-[var(--text-muted)]">Tamamlandı</p>
+    <p id="workSummaryCompleted" class="text-2xl font-bold text-green-500">0</p>
+  </div>
+
+  <div class="theme-card rounded-xl p-3 border border-[var(--border-color)]">
+    <p class="text-xs text-[var(--text-muted)]">Geciken</p>
+    <p id="workSummaryLate" class="text-2xl font-bold text-red-500">0</p>
+  </div>
+
+</div>
+
+<!-- GÖRÜNÜM SEÇİMİ -->
+<div class="grid grid-cols-2 gap-2">
+  <button
+    id="workViewListButton"
+    type="button"
+    onclick="switchWorkProgramView('list')"
+    class="rounded-xl p-3 text-sm font-semibold border border-[var(--accent)] bg-[var(--accent)] text-white">
+    <i class="fa-solid fa-list mr-2"></i> Liste
+  </button>
+
+  <button
+    id="workViewCalendarButton"
+    type="button"
+    onclick="switchWorkProgramView('calendar')"
+    class="rounded-xl p-3 text-sm font-semibold border border-[var(--border-color)] text-[var(--text-main)]">
+    <i class="fa-solid fa-calendar-days mr-2"></i> Takvim
+  </button>
+</div>
+
+<!-- TAKVİM ALANI -->
+<div id="workProgramCalendar" class="hidden theme-card rounded-2xl p-4 border border-[var(--border-color)]">
+  <div class="flex items-center justify-between gap-2 mb-4">
+    <button type="button" onclick="changeWorkCalendarMonth(-1)"
+      class="rounded-lg p-2 border border-[var(--border-color)]">
+      <i class="fa-solid fa-chevron-left"></i>
+    </button>
+
+    <h3 id="workCalendarMonth" class="font-bold text-sm text-[var(--text-main)]"></h3>
+
+    <button type="button" onclick="changeWorkCalendarMonth(1)"
+      class="rounded-lg p-2 border border-[var(--border-color)]">
+      <i class="fa-solid fa-chevron-right"></i>
+    </button>
+  </div>
+
+  <div id="workCalendarGrid"></div>
+</div>
+   
+<!-- GÖREV EKLEME FORMU -->
+<div class="theme-card rounded-2xl p-4 border border-[var(--border-color)]">
+  <h3 class="font-bold text-sm mb-4 text-[var(--text-main)]">
+    Yeni Görev Ekle
+  </h3>
+
+  <form id="workProgramForm" onsubmit="handleWorkProgramSubmit(event)" class="space-y-3">
+
+    <div>
+      <label class="block text-xs mb-1 text-[var(--text-muted)]">Görev Adı *</label>
+      <input id="workTaskTitle" type="text" required maxlength="100"
+        placeholder="Örn: Temel beton dökümü"
+        class="w-full rounded-xl p-3 text-sm border border-[var(--border-color)] bg-transparent text-[var(--text-main)]">
+    </div>
+
+    <div>
+      <label class="block text-xs mb-1 text-[var(--text-muted)]">Açıklama</label>
+      <textarea id="workTaskDescription" rows="2" maxlength="500"
+        placeholder="Görev açıklaması..."
+        class="w-full rounded-xl p-3 text-sm border border-[var(--border-color)] bg-transparent text-[var(--text-main)]"></textarea>
+    </div>
+
+    <div>
+      <label class="block text-xs mb-1 text-[var(--text-muted)]">İş Grubu</label>
+      <select id="workTaskGroup"
+        class="w-full rounded-xl p-3 text-sm border border-[var(--border-color)] bg-transparent text-[var(--text-main)]">
+        <option value="Kaba İnşaat">Kaba İnşaat</option>
+        <option value="İnce İşler">İnce İşler</option>
+        <option value="Diğer">Diğer</option>
+      </select>
+    </div>
+
+    <!-- PLANLANAN TARİHLER: AJANDA İLE AYNI TASARIM -->
+    <div class="grid grid-cols-2 gap-3 w-full">
+      <div class="min-w-0 w-full">
+        <label for="workTaskPlannedStart"
+          class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+          Planlanan Başlangıç *
+        </label>
+        <input type="date" id="workTaskPlannedStart" required
+          class="flex items-center justify-center text-center w-full max-w-full min-w-0 h-11 px-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-main)] focus:outline-none focus:border-amber-400 text-sm transition-all appearance-none">
+      </div>
+
+      <div class="min-w-0 w-full">
+        <label for="workTaskPlannedEnd"
+          class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+          Planlanan Bitiş *
+        </label>
+        <input type="date" id="workTaskPlannedEnd" required
+          class="flex items-center justify-center text-center w-full max-w-full min-w-0 h-11 px-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-main)] focus:outline-none focus:border-amber-400 text-sm transition-all appearance-none">
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs mb-1 text-[var(--text-muted)]">Durum</label>
+      <select id="workTaskStatus"
+        class="w-full rounded-xl p-3 text-sm border border-[var(--border-color)] bg-transparent text-[var(--text-main)]">
+        <option value="Planlandı">Planlandı</option>
+        <option value="Devam Ediyor">Devam Ediyor</option>
+        <option value="Tamamlandı">Tamamlandı</option>
+      </select>
+    </div>
+    
+
+    <!-- GERÇEKLEŞEN TARİHLER -->
+    <div class="grid grid-cols-2 gap-3 w-full">
+      <div class="min-w-0 w-full">
+        <label for="workTaskActualStart"
+          class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+          Gerçekleşen Başlangıç
+        </label>
+        <input type="date" id="workTaskActualStart"
+          class="flex items-center justify-center text-center w-full max-w-full min-w-0 h-11 px-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-main)] text-sm appearance-none">
+      </div>
+
+      <div class="min-w-0 w-full">
+        <label for="workTaskActualEnd"
+          class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
+          Gerçekleşen Bitiş
+        </label>
+        <input type="date" id="workTaskActualEnd"
+          class="flex items-center justify-center text-center w-full max-w-full min-w-0 h-11 px-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-main)] text-sm appearance-none">
+      </div>
+    </div>
+
+    
+<div class="space-y-2">
+  <button id="workTaskSubmitButton" type="submit"
+    class="w-full rounded-xl p-3 font-bold text-sm text-white bg-[var(--accent)]">
+    <i class="fa-solid fa-plus mr-2"></i> Görev Ekle
+  </button>
+
+  <button id="workTaskCancelEdit" type="button"
+    onclick="cancelWorkProgramEdit()"
+    class="hidden w-full rounded-xl p-3 font-semibold text-sm border border-[var(--border-color)] text-[var(--text-main)]">
+    Vazgeç
+  </button>
+</div>
+
+
+  </form>
+</div>
+
+<!-- GÖREV LİSTESİ -->
+<div class="space-y-3">
+  <div class="flex items-center justify-between">
+    <h3 class="font-bold text-sm text-[var(--text-main)]">Görevler</h3>
+    <span id="workTaskCount" class="text-xs text-[var(--text-muted)]">0 görev</span>
+  </div>
+
+  <div id="workTaskList" class="space-y-3">
+    <div class="text-center p-6 text-sm text-[var(--text-muted)]">
+      Henüz görev eklenmedi.
+    </div>
+  </div>
+</div>
+
   </div>
 
 </div>
@@ -12087,6 +12267,992 @@ function updateFilterButtons() {
   };
 
 })();
+
+// ==========================================
+// İŞ PROGRAMI — BAĞIMSIZ GÖREV VERİ KATMANI
+// ==========================================
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'insaTakip_workProgramTasks';
+  const CORRUPT_BACKUP_PREFIX = 'insaTakipCorrupt_workProgramTasks_';
+  const VALID_GROUPS = ['Kaba İnşaat', 'İnce İşler', 'Diğer'];
+  const VALID_STATUSES = ['Planlandı', 'Devam Ediyor', 'Tamamlandı'];
+
+  const TASK_FIELDS = [
+    'id',
+    'title',
+    'description',
+    'group',
+    'plannedStartDate',
+    'plannedEndDate',
+    'actualStartDate',
+    'actualEndDate',
+    'status',
+    'createdAt',
+    'updatedAt'
+  ];
+
+  const MUTABLE_FIELDS = [
+    'title',
+    'description',
+    'group',
+    'plannedStartDate',
+    'plannedEndDate',
+    'actualStartDate',
+    'actualEndDate',
+    'status'
+  ];
+
+  let workProgramTasks = [];
+  let workProgramStorageLocked = false;
+
+  function notifyWorkProgramError(message) {
+    try {
+      if (typeof showToast === 'function') {
+        showToast(message, 'error');
+      } else {
+        console.error(message);
+      }
+    } catch (notificationError) {
+      console.error('İş Programı hata bildirimi gösterilemedi:', notificationError);
+    }
+  }
+
+  function ensureWorkProgramStorageWritable() {
+    if (workProgramStorageLocked) {
+      throw new Error(
+        'İş Programı depolama güvenlik nedeniyle kilitlendi. ' +
+        'Bellekteki görevler korunuyor; kayıt, güncelleme ve silme yapılamaz.'
+      );
+    }
+  }
+
+  function isPlainObject(value) {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+      return false;
+    }
+
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
+  }
+
+  function isValidCalendarDate(value) {
+    if (typeof value !== 'string') return false;
+
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) return false;
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+
+    if (month < 1 || month > 12 || day < 1) return false;
+
+    const leapYear =
+      (year % 4 === 0 && year % 100 !== 0) ||
+      year % 400 === 0;
+
+    const daysInMonth = [
+      31, leapYear ? 29 : 28, 31, 30, 31, 30,
+      31, 31, 30, 31, 30, 31
+    ];
+
+    return day <= daysInMonth[month - 1];
+  }
+
+  function isValidTimestamp(value) {
+    if (
+      typeof value !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
+    ) {
+      return false;
+    }
+
+    try {
+      return new Date(value).toISOString() === value;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function requireText(value, fieldName, allowEmpty) {
+    if (typeof value !== 'string') {
+      throw new Error(`İş Programı: "${fieldName}" metin olmalıdır.`);
+    }
+
+    const normalized = value.trim();
+
+    if (!allowEmpty && !normalized) {
+      throw new Error(`İş Programı: "${fieldName}" boş bırakılamaz.`);
+    }
+
+    return normalized;
+  }
+
+  function normalizeTask(task) {
+    if (!isPlainObject(task)) {
+      throw new Error('İş Programı: Her görev geçerli bir nesne olmalıdır.');
+    }
+
+    for (const field of TASK_FIELDS) {
+      if (!Object.prototype.hasOwnProperty.call(task, field)) {
+        throw new Error(`İş Programı: Görevde "${field}" alanı eksik.`);
+      }
+    }
+
+    for (const field of Object.keys(task)) {
+      if (!TASK_FIELDS.includes(field)) {
+        throw new Error(`İş Programı: Görevde beklenmeyen "${field}" alanı var.`);
+      }
+    }
+
+    const normalized = {
+      id: requireText(task.id, 'id', false),
+      title: requireText(task.title, 'title', false),
+      description: requireText(task.description, 'description', true),
+      group: task.group,
+      plannedStartDate: task.plannedStartDate,
+      plannedEndDate: task.plannedEndDate,
+      actualStartDate: task.actualStartDate,
+      actualEndDate: task.actualEndDate,
+      status: task.status,
+      createdAt: task.createdAt,
+      updatedAt: task.updatedAt
+    };
+
+    if (!VALID_GROUPS.includes(normalized.group)) {
+      throw new Error('İş Programı: Görev grubu geçersiz.');
+    }
+
+    if (!VALID_STATUSES.includes(normalized.status)) {
+      throw new Error('İş Programı: Görev durumu geçersiz.');
+    }
+
+    if (!isValidCalendarDate(normalized.plannedStartDate)) {
+      throw new Error('İş Programı: Planlanan başlangıç tarihi geçersiz.');
+    }
+
+    if (!isValidCalendarDate(normalized.plannedEndDate)) {
+      throw new Error('İş Programı: Planlanan bitiş tarihi geçersiz.');
+    }
+
+    if (normalized.plannedEndDate < normalized.plannedStartDate) {
+      throw new Error(
+        'İş Programı: Planlanan bitiş tarihi başlangıç tarihinden önce olamaz.'
+      );
+    }
+
+    for (const field of ['actualStartDate', 'actualEndDate']) {
+      const date = normalized[field];
+      if (date !== '' && !isValidCalendarDate(date)) {
+        throw new Error(`İş Programı: "${field}" tarihi geçersiz.`);
+      }
+    }
+
+    if (
+      normalized.actualStartDate &&
+      normalized.actualEndDate &&
+      normalized.actualEndDate < normalized.actualStartDate
+    ) {
+      throw new Error(
+        'İş Programı: Gerçekleşen bitiş tarihi başlangıç tarihinden önce olamaz.'
+      );
+    }
+
+    if (!isValidTimestamp(normalized.createdAt)) {
+      throw new Error('İş Programı: createdAt zaman bilgisi geçersiz.');
+    }
+
+    if (!isValidTimestamp(normalized.updatedAt)) {
+      throw new Error('İş Programı: updatedAt zaman bilgisi geçersiz.');
+    }
+
+    return normalized;
+  }
+
+  function normalizeTaskList(value) {
+    if (!Array.isArray(value)) {
+      throw new Error('İş Programı: Kayıt verisi bir dizi olmalıdır.');
+    }
+
+    const ids = new Set();
+
+    return value.map(task => {
+      const normalized = normalizeTask(task);
+
+      if (ids.has(normalized.id)) {
+        throw new Error(`İş Programı: Yinelenen görev kimliği "${normalized.id}".`);
+      }
+
+      ids.add(normalized.id);
+      return normalized;
+    });
+  }
+
+  function cloneTasks(tasks) {
+    return tasks.map(task => ({ ...task }));
+  }
+
+  function createCorruptBackupKey() {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const randomPart =
+        window.crypto && typeof window.crypto.randomUUID === 'function'
+          ? window.crypto.randomUUID()
+          : Math.random().toString(36).slice(2, 14);
+
+      const key = `${CORRUPT_BACKUP_PREFIX}${Date.now()}_${randomPart}`;
+
+      if (localStorage.getItem(key) === null) {
+        return key;
+      }
+    }
+
+    throw new Error('Bozuk veri yedeği için benzersiz bir anahtar oluşturulamadı.');
+  }
+
+  function persistTasks(nextTasks) {
+    ensureWorkProgramStorageWritable();
+
+    const normalizedTasks = normalizeTaskList(nextTasks);
+    const serialized = JSON.stringify(normalizedTasks);
+
+    let previousRaw;
+    try {
+      previousRaw = localStorage.getItem(STORAGE_KEY);
+    } catch (readError) {
+      console.error('İş Programı önceki kayıt okunamadı:', readError);
+      throw new Error('İş Programı kaydı için önceki veri yedeklenemedi.');
+    }
+
+    try {
+      localStorage.setItem(STORAGE_KEY, serialized);
+
+      if (localStorage.getItem(STORAGE_KEY) !== serialized) {
+        throw new Error('İş Programı depolama doğrulaması başarısız oldu.');
+      }
+    } catch (writeError) {
+      let rollbackError = null;
+
+      try {
+        if (previousRaw === null) {
+          localStorage.removeItem(STORAGE_KEY);
+        } else {
+          localStorage.setItem(STORAGE_KEY, previousRaw);
+        }
+
+        if (localStorage.getItem(STORAGE_KEY) !== previousRaw) {
+          throw new Error(
+            'Önceki İş Programı verisi geri okuma doğrulamasından geçmedi.'
+          );
+        }
+      } catch (error) {
+        rollbackError = error;
+        workProgramStorageLocked = true;
+        console.error('İş Programı depolama rollback işlemi başarısız:', error);
+
+        notifyWorkProgramError(
+          'Kritik hata: Önceki İş Programı verisi geri yüklenemedi. ' +
+          'Bellekteki görevler korundu; kayıt, güncelleme ve silme kilitlendi.'
+        );
+      }
+
+      const failure = new Error(
+        rollbackError
+          ? 'İş Programı kaydı ve rollback başarısız oldu; modül yazma işlemlerine kilitlendi.'
+          : 'İş Programı kaydı başarısız oldu; önceki depolama verisi korundu.'
+      );
+      failure.cause = writeError;
+      throw failure;
+    }
+
+    workProgramTasks = normalizedTasks;
+    return cloneTasks(workProgramTasks);
+  }
+
+  function reloadWorkProgramTasks() {
+    ensureWorkProgramStorageWritable();
+
+    let raw;
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+    } catch (error) {
+      console.error('İş Programı kayıtları depodan okunamadı:', error);
+      throw new Error('İş Programı kayıtları depodan okunamadı.');
+    }
+
+    if (raw === null) {
+      workProgramTasks = [];
+      return [];
+    }
+
+    function backupInvalidRawData(rawData, problemDescription, cause) {
+      let backupKey;
+
+      try {
+        backupKey = createCorruptBackupKey();
+        localStorage.setItem(backupKey, rawData);
+
+        if (localStorage.getItem(backupKey) !== rawData) {
+          throw new Error('Bozuk veri yedeği doğrulanamadı.');
+        }
+      } catch (backupError) {
+        workProgramStorageLocked = true;
+        console.error('Bozuk İş Programı verisi yedeklenemedi:', backupError);
+
+        const failure = new Error(
+          `${problemDescription} Ham veri yedeklenemedi; ana kayıt değiştirilmedi. ` +
+          'Bellekteki görevler korundu ve İş Programı yazma işlemlerine kilitlendi.'
+        );
+        failure.cause = backupError;
+        failure.userNotified = true;
+        notifyWorkProgramError(failure.message);
+        throw failure;
+      }
+
+      console.error('Bozuk İş Programı verisi yedeklendi:', backupKey);
+
+      const failure = new Error(
+        `${problemDescription} Ham veri "${backupKey}" anahtarına yedeklendi ` +
+        've doğrulandı; ana kayıt değiştirilmedi.'
+      );
+      failure.cause = cause;
+      failure.userNotified = true;
+      notifyWorkProgramError(failure.message);
+      throw failure;
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (parseError) {
+      backupInvalidRawData(
+        raw,
+        'İş Programı kayıt verisi bozuk JSON.',
+        parseError
+      );
+    }
+
+    let normalizedTasks;
+    try {
+      normalizedTasks = normalizeTaskList(parsed);
+    } catch (validationError) {
+      backupInvalidRawData(
+        raw,
+        'İş Programı kayıt verisi alan doğrulamasından geçemedi.',
+        validationError
+      );
+    }
+
+    workProgramTasks = normalizedTasks;
+    return cloneTasks(workProgramTasks);
+  }
+
+  function getWorkProgramTasks() {
+    return cloneTasks(workProgramTasks);
+  }
+
+  function createTaskId() {
+    const randomPart =
+      window.crypto && typeof window.crypto.randomUUID === 'function'
+        ? window.crypto.randomUUID()
+        : Math.random().toString(36).slice(2, 14);
+
+    return `work_${Date.now()}_${randomPart}`;
+  }
+
+  function validateInputFields(input, allowedFields) {
+    if (!isPlainObject(input)) {
+      throw new Error('İş Programı: Görev verisi geçerli bir nesne olmalıdır.');
+    }
+
+    const allowed = new Set(allowedFields);
+
+    for (const field of Object.keys(input)) {
+      if (!allowed.has(field)) {
+        throw new Error(
+          `İş Programı: "${field}" alanı bu işlemde değiştirilemez.`
+        );
+      }
+    }
+  }
+
+  function addWorkProgramTask(input) {
+    ensureWorkProgramStorageWritable();
+    validateInputFields(input, MUTABLE_FIELDS);
+
+    const now = new Date().toISOString();
+    let id = createTaskId();
+
+    while (workProgramTasks.some(task => task.id === id)) {
+      id = createTaskId();
+    }
+
+    const task = normalizeTask({
+      id,
+      title: input.title,
+      description: input.description === undefined ? '' : input.description,
+      group: input.group,
+      plannedStartDate: input.plannedStartDate,
+      plannedEndDate: input.plannedEndDate,
+      actualStartDate: input.actualStartDate === undefined ? '' : input.actualStartDate,
+      actualEndDate: input.actualEndDate === undefined ? '' : input.actualEndDate,
+      status: input.status === undefined ? 'Planlandı' : input.status,
+      createdAt: now,
+      updatedAt: now
+    });
+
+    persistTasks([...workProgramTasks, task]);
+    return { ...task };
+  }
+
+  function updateWorkProgramTask(id, changes) {
+    ensureWorkProgramStorageWritable();
+
+    const normalizedId = requireText(id, 'id', false);
+    validateInputFields(changes, MUTABLE_FIELDS);
+
+    if (Object.keys(changes).length === 0) {
+      throw new Error(
+        'İş Programı: Güncelleme için en az bir alan gönderilmelidir.'
+      );
+    }
+
+    const existing = workProgramTasks.find(task => task.id === normalizedId);
+    if (!existing) {
+      throw new Error(`İş Programı: "${normalizedId}" kimlikli görev bulunamadı.`);
+    }
+
+    const updated = normalizeTask({
+      ...existing,
+      ...changes,
+      id: existing.id,
+      createdAt: existing.createdAt,
+      updatedAt: new Date().toISOString()
+    });
+
+    const nextTasks = workProgramTasks.map(task =>
+      task.id === normalizedId ? updated : task
+    );
+
+    persistTasks(nextTasks);
+    return { ...updated };
+  }
+
+  function deleteWorkProgramTask(id) {
+    ensureWorkProgramStorageWritable();
+
+    const normalizedId = requireText(id, 'id', false);
+    const existing = workProgramTasks.find(task => task.id === normalizedId);
+
+    if (!existing) {
+      throw new Error(`İş Programı: "${normalizedId}" kimlikli görev bulunamadı.`);
+    }
+
+    persistTasks(workProgramTasks.filter(task => task.id !== normalizedId));
+    return { ...existing };
+  }
+
+  window.reloadWorkProgramTasks = reloadWorkProgramTasks;
+  window.getWorkProgramTasks = getWorkProgramTasks;
+  window.addWorkProgramTask = addWorkProgramTask;
+  window.updateWorkProgramTask = updateWorkProgramTask;
+  window.deleteWorkProgramTask = deleteWorkProgramTask;
+
+  try {
+    reloadWorkProgramTasks();
+  } catch (error) {
+    console.error('İş Programı başlangıç yüklemesi başarısız:', error);
+
+    if (!error || error.userNotified !== true) {
+      notifyWorkProgramError(
+        error && error.message
+          ? error.message
+          : 'İş Programı kayıtları yüklenemedi.'
+      );
+    }
+  }
+})();
+
+
+// ==========================================
+// İŞ PROGRAMI - FORM VE GÖREV LİSTESİ
+// ==========================================
+
+
+window.workProgramEditingTaskId = null;
+
+// GÖREV LİSTESİNİ GÖSTER
+window.renderWorkProgramTasks = function () {
+  const list = document.getElementById('workTaskList');
+  const count = document.getElementById('workTaskCount');
+
+  if (!list || !count) return;
+
+  const tasks = getWorkProgramTasks();
+
+  count.textContent = tasks.length + ' görev';
+    // İŞ PROGRAMI ÖZET HESAPLAMALARI
+  const today = new Date();
+  const todayString =
+    today.getFullYear() + '-' +
+    String(today.getMonth() + 1).padStart(2, '0') + '-' +
+    String(today.getDate()).padStart(2, '0');
+
+  const totalCount = tasks.length;
+
+  const ongoingCount = tasks.filter(task =>
+    task.status === 'Devam Ediyor'
+  ).length;
+
+  const completedCount = tasks.filter(task =>
+    task.status === 'Tamamlandı'
+  ).length;
+
+  const lateCount = tasks.filter(task =>
+    task.plannedEndDate < todayString &&
+    task.status !== 'Tamamlandı' &&
+    !task.actualEndDate
+  ).length;
+
+  document.getElementById('workSummaryTotal').textContent = totalCount;
+  document.getElementById('workSummaryOngoing').textContent = ongoingCount;
+  document.getElementById('workSummaryCompleted').textContent = completedCount;
+  document.getElementById('workSummaryLate').textContent = lateCount;
+  list.replaceChildren();
+
+  if (tasks.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'text-center p-6 text-sm text-[var(--text-muted)]';
+    empty.textContent = 'Henüz görev eklenmedi.';
+    list.appendChild(empty);
+    return;
+  }
+
+  tasks.forEach(task => {
+    const card = document.createElement('div');
+    card.className = 'theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3';
+
+    const header = document.createElement('div');
+    header.className = 'flex items-start justify-between gap-2';
+
+    const titleArea = document.createElement('div');
+    titleArea.className = 'min-w-0';
+
+    const title = document.createElement('h4');
+    title.className = 'font-bold text-sm text-[var(--text-main)]';
+    title.textContent = task.title;
+
+    const group = document.createElement('p');
+    group.className = 'text-xs mt-1 text-[var(--text-muted)]';
+    group.textContent = task.group;
+
+    titleArea.append(title, group);
+
+    const status = document.createElement('span');
+    status.className = 'shrink-0 text-xs rounded-lg px-2 py-1 border border-[var(--border-color)] text-[var(--text-main)]';
+    status.textContent = task.status;
+
+   header.append(titleArea, status);
+
+// OTOMATİK GECİKME KONTROLÜ
+const today = new Date();
+const todayString =
+  today.getFullYear() + '-' +
+  String(today.getMonth() + 1).padStart(2, '0') + '-' +
+  String(today.getDate()).padStart(2, '0');
+
+const isLate =
+  task.plannedEndDate < todayString &&
+  task.status !== 'Tamamlandı' &&
+  !task.actualEndDate;
+
+if (isLate) {
+  const lateBadge = document.createElement('span');
+  lateBadge.className =
+    'shrink-0 text-xs rounded-lg px-2 py-1 border border-red-300 bg-red-50 text-red-700 font-bold';
+  lateBadge.textContent = 'GECİKTİ';
+  header.appendChild(lateBadge);
+}
+
+card.appendChild(header);
+
+
+    if (task.description) {
+      const description = document.createElement('p');
+      description.className = 'text-xs text-[var(--text-muted)]';
+      description.textContent = task.description;
+      card.appendChild(description);
+    }
+
+    const dates = document.createElement('div');
+    dates.className = 'grid grid-cols-2 gap-3 pt-2 border-t border-[var(--border-color)]';
+
+    const startArea = document.createElement('div');
+    const startLabel = document.createElement('p');
+    startLabel.className = 'text-[10px] text-[var(--text-muted)] mb-1';
+    startLabel.textContent = 'Planlanan Başlangıç';
+
+    const startValue = document.createElement('p');
+    startValue.className = 'text-xs font-medium text-[var(--text-main)]';
+    startValue.textContent = task.plannedStartDate.split('-').reverse().join('.');
+
+    startArea.append(startLabel, startValue);
+
+    const endArea = document.createElement('div');
+    const endLabel = document.createElement('p');
+    endLabel.className = 'text-[10px] text-[var(--text-muted)] mb-1';
+    endLabel.textContent = 'Planlanan Bitiş';
+
+    const endValue = document.createElement('p');
+    endValue.className = 'text-xs font-medium text-[var(--text-main)]';
+    endValue.textContent = task.plannedEndDate.split('-').reverse().join('.');
+
+    endArea.append(endLabel, endValue);
+    dates.append(startArea, endArea);
+    card.appendChild(dates);
+    
+        // GERÇEKLEŞEN TARİHLER
+    const actualDates = document.createElement('div');
+    actualDates.className = 'grid grid-cols-2 gap-3 pt-2';
+
+    const actualStartArea = document.createElement('div');
+    const actualStartLabel = document.createElement('p');
+    actualStartLabel.className = 'text-[10px] text-[var(--text-muted)] mb-1';
+    actualStartLabel.textContent = 'Gerçekleşen Başlangıç';
+
+    const actualStartValue = document.createElement('p');
+    actualStartValue.className = 'text-xs font-medium text-[var(--text-main)]';
+    actualStartValue.textContent = task.actualStartDate
+      ? task.actualStartDate.split('-').reverse().join('.')
+      : '—';
+
+    actualStartArea.append(actualStartLabel, actualStartValue);
+
+    const actualEndArea = document.createElement('div');
+    const actualEndLabel = document.createElement('p');
+    actualEndLabel.className = 'text-[10px] text-[var(--text-muted)] mb-1';
+    actualEndLabel.textContent = 'Gerçekleşen Bitiş';
+
+    const actualEndValue = document.createElement('p');
+    actualEndValue.className = 'text-xs font-medium text-[var(--text-main)]';
+    actualEndValue.textContent = task.actualEndDate
+      ? task.actualEndDate.split('-').reverse().join('.')
+      : '—';
+
+    actualEndArea.append(actualEndLabel, actualEndValue);
+
+    actualDates.append(actualStartArea, actualEndArea);
+    card.appendChild(actualDates);
+
+    // DÜZENLE VE SİL BUTONLARI
+    const actions = document.createElement('div');
+    actions.className = 'flex gap-2 pt-2 border-t border-[var(--border-color)]';
+
+    const editButton = document.createElement('button');
+    editButton.type = 'button';
+    editButton.className = 'flex-1 rounded-xl p-2 text-xs font-semibold border border-[var(--border-color)] text-[var(--text-main)]';
+    editButton.textContent = 'Düzenle';
+    editButton.addEventListener('click', () => {
+      window.editWorkProgramTask(task.id);
+    });
+
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.className = 'flex-1 rounded-xl p-2 text-xs font-semibold border border-red-400 text-red-500';
+    deleteButton.textContent = 'Sil';
+    deleteButton.addEventListener('click', () => {
+      window.removeWorkProgramTask(task.id);
+    });
+
+    actions.append(editButton, deleteButton);
+    card.appendChild(actions);
+
+    list.appendChild(card);
+  });
+};
+
+
+// İŞ PROGRAMI TAKVİMİ
+window.workCalendarCurrentDate = new Date();
+
+window.switchWorkProgramView = function (view) {
+  const calendar = document.getElementById('workProgramCalendar');
+  const list = document.getElementById('workTaskList');
+  const listSection = list ? list.parentElement : null;
+
+  const listButton = document.getElementById('workViewListButton');
+  const calendarButton = document.getElementById('workViewCalendarButton');
+
+  if (!calendar || !listSection) return;
+
+  if (view === 'calendar') {
+    calendar.classList.remove('hidden');
+    listSection.classList.add('hidden');
+
+    calendarButton.className =
+      'rounded-xl p-3 text-sm font-semibold border border-[var(--accent)] bg-[var(--accent)] text-white';
+
+    listButton.className =
+      'rounded-xl p-3 text-sm font-semibold border border-[var(--border-color)] text-[var(--text-main)]';
+
+    window.renderWorkProgramCalendar();
+  } else {
+    calendar.classList.add('hidden');
+    listSection.classList.remove('hidden');
+
+    listButton.className =
+      'rounded-xl p-3 text-sm font-semibold border border-[var(--accent)] bg-[var(--accent)] text-white';
+
+    calendarButton.className =
+      'rounded-xl p-3 text-sm font-semibold border border-[var(--border-color)] text-[var(--text-main)]';
+
+    window.renderWorkProgramTasks();
+  }
+};
+
+
+// ÖNCEKİ / SONRAKİ AY
+window.changeWorkCalendarMonth = function (direction) {
+  window.workCalendarCurrentDate.setMonth(
+    window.workCalendarCurrentDate.getMonth() + direction
+  );
+
+  window.renderWorkProgramCalendar();
+};
+
+
+// TAKVİMİ OLUŞTUR
+window.renderWorkProgramCalendar = function () {
+  const grid = document.getElementById('workCalendarGrid');
+  const monthTitle = document.getElementById('workCalendarMonth');
+
+  if (!grid || !monthTitle) return;
+
+  const current = window.workCalendarCurrentDate;
+  const year = current.getFullYear();
+  const month = current.getMonth();
+
+  monthTitle.textContent = current.toLocaleDateString('tr-TR', {
+    month: 'long',
+    year: 'numeric'
+  });
+
+  grid.replaceChildren();
+
+  const weekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+
+  const weekdayRow = document.createElement('div');
+  weekdayRow.className = 'grid grid-cols-7 gap-1 mb-2';
+
+  weekdays.forEach(day => {
+    const cell = document.createElement('div');
+    cell.className = 'text-center text-[10px] font-bold text-[var(--text-muted)] py-2';
+    cell.textContent = day;
+    weekdayRow.appendChild(cell);
+  });
+
+  grid.appendChild(weekdayRow);
+
+  const monthGrid = document.createElement('div');
+  monthGrid.className = 'grid grid-cols-7 gap-1';
+
+  const firstDay = new Date(year, month, 1);
+  const lastDay = new Date(year, month + 1, 0);
+
+  const startingOffset = (firstDay.getDay() + 6) % 7;
+  const tasks = getWorkProgramTasks();
+
+  for (let i = 0; i < startingOffset; i++) {
+    const empty = document.createElement('div');
+    monthGrid.appendChild(empty);
+  }
+
+  for (let day = 1; day <= lastDay.getDate(); day++) {
+    const dateString =
+      year + '-' +
+      String(month + 1).padStart(2, '0') + '-' +
+      String(day).padStart(2, '0');
+
+    const dayCell = document.createElement('div');
+    dayCell.className =
+      'min-w-0 min-h-20 rounded-lg border border-[var(--border-color)] p-1 space-y-1';
+
+    const dayNumber = document.createElement('p');
+    dayNumber.className = 'text-xs font-bold text-[var(--text-main)]';
+    dayNumber.textContent = day;
+
+    dayCell.appendChild(dayNumber);
+
+    const dayTasks = tasks.filter(task =>
+      task.plannedStartDate <= dateString &&
+      task.plannedEndDate >= dateString
+    );
+
+    dayTasks.forEach(task => {
+      const isLate =
+        task.plannedEndDate < new Date().getFullYear() + '-' +
+        String(new Date().getMonth() + 1).padStart(2, '0') + '-' +
+        String(new Date().getDate()).padStart(2, '0') &&
+        task.status !== 'Tamamlandı' &&
+        !task.actualEndDate;
+
+      let colorClass =
+        'bg-gray-100 text-gray-700';
+
+      if (isLate) {
+        colorClass = 'bg-red-100 text-red-700';
+      } else if (task.status === 'Tamamlandı') {
+        colorClass = 'bg-green-100 text-green-700';
+      } else if (task.status === 'Devam Ediyor') {
+        colorClass = 'bg-blue-100 text-blue-700';
+      }
+
+      const taskLabel = document.createElement('button');
+      taskLabel.type = 'button';
+      taskLabel.className =
+        'block w-full text-left rounded px-1 py-1 text-[9px] font-semibold break-words ' +
+        colorClass;
+
+      taskLabel.textContent = task.title;
+
+      taskLabel.addEventListener('click', () => {
+        window.switchWorkProgramView('list');
+        window.editWorkProgramTask(task.id);
+      });
+
+      dayCell.appendChild(taskLabel);
+    });
+
+    monthGrid.appendChild(dayCell);
+  }
+
+  grid.appendChild(monthGrid);
+};
+
+
+// GÖREVİ DÜZENLEME MODUNA AL
+window.editWorkProgramTask = function (id) {
+  const task = getWorkProgramTasks().find(item => item.id === id);
+
+  if (!task) {
+    alert('Düzenlenecek görev bulunamadı.');
+    return;
+  }
+
+  window.workProgramEditingTaskId = id;
+
+  document.getElementById('workTaskTitle').value = task.title;
+  document.getElementById('workTaskDescription').value = task.description;
+  document.getElementById('workTaskGroup').value = task.group;
+  document.getElementById('workTaskPlannedStart').value = task.plannedStartDate;
+  document.getElementById('workTaskPlannedEnd').value = task.plannedEndDate;
+  document.getElementById('workTaskStatus').value = task.status;
+  document.getElementById('workTaskActualStart').value = task.actualStartDate || '';
+document.getElementById('workTaskActualEnd').value = task.actualEndDate || '';
+
+  const submitButton = document.getElementById('workTaskSubmitButton');
+  submitButton.innerHTML = '<i class="fa-solid fa-save mr-2"></i> Değişiklikleri Kaydet';
+
+  document.getElementById('workTaskCancelEdit').classList.remove('hidden');
+
+  document.getElementById('workProgramForm').scrollIntoView({
+    behavior: 'smooth',
+    block: 'start'
+  });
+};
+
+
+// DÜZENLEMEYİ İPTAL ET
+window.cancelWorkProgramEdit = function () {
+  window.workProgramEditingTaskId = null;
+
+  document.getElementById('workProgramForm').reset();
+
+  const submitButton = document.getElementById('workTaskSubmitButton');
+  submitButton.innerHTML = '<i class="fa-solid fa-plus mr-2"></i> Görev Ekle';
+
+  document.getElementById('workTaskCancelEdit').classList.add('hidden');
+};
+
+
+// GÖREVİ SİL
+window.removeWorkProgramTask = function (id) {
+  const confirmed = confirm('Bu görevi silmek istediğinize emin misiniz?');
+  if (!confirmed) return;
+
+  try {
+    deleteWorkProgramTask(id);
+
+    if (window.workProgramEditingTaskId === id) {
+      window.cancelWorkProgramEdit();
+    }
+
+    window.renderWorkProgramTasks();
+    alert('Görev başarıyla silindi.');
+  } catch (error) {
+    console.error('İş Programı görev silme hatası:', error);
+    alert('Görev silinemedi. Verileriniz korunmuştur.');
+  }
+};
+
+
+// GÖREV EKLEME VE GÜNCELLEME FORMU
+window.handleWorkProgramSubmit = function (event) {
+  event.preventDefault();
+
+  const title = document.getElementById('workTaskTitle').value.trim();
+  const description = document.getElementById('workTaskDescription').value.trim();
+  const group = document.getElementById('workTaskGroup').value;
+  const plannedStartDate = document.getElementById('workTaskPlannedStart').value;
+  const plannedEndDate = document.getElementById('workTaskPlannedEnd').value;
+  const status = document.getElementById('workTaskStatus').value;
+  const actualStartDate = document.getElementById('workTaskActualStart').value;
+  const actualEndDate = document.getElementById('workTaskActualEnd').value;
+
+  if (!title || !plannedStartDate || !plannedEndDate) {
+    alert('Lütfen zorunlu alanları doldurun.');
+    return;
+  }
+
+  if (plannedEndDate < plannedStartDate) {
+    alert('Planlanan bitiş tarihi, başlangıç tarihinden önce olamaz.');
+    document.getElementById('workTaskPlannedEnd').focus();
+    return;
+  }
+
+  const taskData = {
+  title,
+  description,
+  group,
+  plannedStartDate,
+  plannedEndDate,
+  actualStartDate,
+  actualEndDate,
+  status
+};
+
+  try {
+    if (window.workProgramEditingTaskId) {
+      updateWorkProgramTask(window.workProgramEditingTaskId, taskData);
+      alert('Görev başarıyla güncellendi.');
+    } else {
+      addWorkProgramTask(taskData);
+      alert('Görev başarıyla eklendi.');
+    }
+
+    window.cancelWorkProgramEdit();
+    window.renderWorkProgramTasks();
+
+  } catch (error) {
+    console.error('İş Programı görev kayıt hatası:', error);
+    alert(error.message || 'Görev kaydedilemedi. Verileriniz korunmuştur.');
+  }
+};
+
+
+// EKRAN İLK AÇILDIĞINDA GÖREVLERİ GÖSTER
+window.renderWorkProgramTasks();
 
   </script>
 </body>
