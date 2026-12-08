@@ -1560,14 +1560,15 @@
 
 </div>
 
+
 <!-- GÖRÜNÜM SEÇİMİ -->
-<div class="grid grid-cols-2 gap-2">
+<div class="grid grid-cols-3 gap-2">
   <button
     id="workViewListButton"
     type="button"
     onclick="switchWorkProgramView('list')"
     class="rounded-xl p-3 text-sm font-semibold border border-[var(--accent)] bg-[var(--accent)] text-white">
-    <i class="fa-solid fa-list mr-2"></i> Liste
+    <i class="fa-solid fa-list mr-1"></i> Liste
   </button>
 
   <button
@@ -1575,9 +1576,18 @@
     type="button"
     onclick="switchWorkProgramView('calendar')"
     class="rounded-xl p-3 text-sm font-semibold border border-[var(--border-color)] text-[var(--text-main)]">
-    <i class="fa-solid fa-calendar-days mr-2"></i> Takvim
+    <i class="fa-solid fa-calendar-days mr-1"></i> Takvim
+  </button>
+
+  <button
+    id="workViewGanttButton"
+    type="button"
+    onclick="switchWorkProgramView('gantt')"
+    class="rounded-xl p-3 text-sm font-semibold border border-[var(--border-color)] text-[var(--text-main)]">
+    <i class="fa-solid fa-chart-gantt mr-1"></i> Gantt
   </button>
 </div>
+
 
 <!-- TAKVİM ALANI -->
 <div id="workProgramCalendar" class="hidden theme-card rounded-2xl p-4 border border-[var(--border-color)]">
@@ -1597,6 +1607,34 @@
 
   <div id="workCalendarGrid"></div>
 </div>
+
+
+<!-- GANTT ZAMAN ÇİZELGESİ -->
+<div id="workProgramGantt"
+  class="hidden theme-card rounded-2xl p-4 border border-[var(--border-color)]">
+
+  <div class="flex items-center justify-between gap-2 mb-4">
+    <button type="button"
+      onclick="changeWorkGanttMonth(-1)"
+      class="rounded-lg p-2 border border-[var(--border-color)]">
+      <i class="fa-solid fa-chevron-left"></i>
+    </button>
+
+    <h3 id="workGanttMonth"
+      class="font-bold text-sm text-[var(--text-main)]"></h3>
+
+    <button type="button"
+      onclick="changeWorkGanttMonth(1)"
+      class="rounded-lg p-2 border border-[var(--border-color)]">
+      <i class="fa-solid fa-chevron-right"></i>
+    </button>
+  </div>
+
+  <div id="workGanttGrid" class="w-full overflow-x-auto">
+  </div>
+
+</div>
+
    
 <!-- GÖREV EKLEME FORMU -->
 <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)]">
@@ -12976,40 +13014,52 @@ card.appendChild(header);
 // İŞ PROGRAMI TAKVİMİ
 window.workCalendarCurrentDate = new Date();
 
+
 window.switchWorkProgramView = function (view) {
   const calendar = document.getElementById('workProgramCalendar');
+  const gantt = document.getElementById('workProgramGantt');
   const list = document.getElementById('workTaskList');
   const listSection = list ? list.parentElement : null;
 
   const listButton = document.getElementById('workViewListButton');
   const calendarButton = document.getElementById('workViewCalendarButton');
+  const ganttButton = document.getElementById('workViewGanttButton');
 
-  if (!calendar || !listSection) return;
+  if (!calendar || !gantt || !listSection ||
+      !listButton || !calendarButton || !ganttButton) return;
+
+  calendar.classList.add('hidden');
+  gantt.classList.add('hidden');
+  listSection.classList.add('hidden');
+
+  [listButton, calendarButton, ganttButton].forEach(button => {
+    button.className =
+      'rounded-xl p-3 text-sm font-semibold border border-[var(--border-color)] text-[var(--text-main)]';
+  });
 
   if (view === 'calendar') {
     calendar.classList.remove('hidden');
-    listSection.classList.add('hidden');
-
     calendarButton.className =
       'rounded-xl p-3 text-sm font-semibold border border-[var(--accent)] bg-[var(--accent)] text-white';
-
-    listButton.className =
-      'rounded-xl p-3 text-sm font-semibold border border-[var(--border-color)] text-[var(--text-main)]';
 
     window.renderWorkProgramCalendar();
-  } else {
-    calendar.classList.add('hidden');
-    listSection.classList.remove('hidden');
 
-    listButton.className =
+  } else if (view === 'gantt') {
+    gantt.classList.remove('hidden');
+    ganttButton.className =
       'rounded-xl p-3 text-sm font-semibold border border-[var(--accent)] bg-[var(--accent)] text-white';
 
-    calendarButton.className =
-      'rounded-xl p-3 text-sm font-semibold border border-[var(--border-color)] text-[var(--text-main)]';
+    window.renderWorkProgramGantt();
+
+  } else {
+    listSection.classList.remove('hidden');
+    listButton.className =
+      'rounded-xl p-3 text-sm font-semibold border border-[var(--accent)] bg-[var(--accent)] text-white';
 
     window.renderWorkProgramTasks();
   }
 };
+
 
 
 // ÖNCEKİ / SONRAKİ AY
@@ -13128,6 +13178,218 @@ window.renderWorkProgramCalendar = function () {
   }
 
   grid.appendChild(monthGrid);
+};
+
+
+// GANTT ZAMAN ÇİZELGESİ
+
+window.workGanttCurrentDate = new Date();
+
+
+// ÖNCEKİ / SONRAKİ AY
+window.changeWorkGanttMonth = function (direction) {
+  const current = window.workGanttCurrentDate;
+
+  // Ay sonu kaynaklı tarih atlama sorununu önler.
+  window.workGanttCurrentDate = new Date(
+    current.getFullYear(),
+    current.getMonth() + direction,
+    1
+  );
+
+  window.renderWorkProgramGantt();
+};
+
+
+// GANTT ÇİZİMİ
+window.renderWorkProgramGantt = function () {
+  const grid = document.getElementById('workGanttGrid');
+  const monthTitle = document.getElementById('workGanttMonth');
+
+  if (!grid || !monthTitle) return;
+
+  const current = window.workGanttCurrentDate;
+  const year = current.getFullYear();
+  const month = current.getMonth();
+
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  const monthStart =
+    year + '-' +
+    String(month + 1).padStart(2, '0') + '-01';
+
+  const monthEnd =
+    year + '-' +
+    String(month + 1).padStart(2, '0') + '-' +
+    String(daysInMonth).padStart(2, '0');
+
+  monthTitle.textContent = current.toLocaleDateString('tr-TR', {
+    month: 'long',
+    year: 'numeric'
+  });
+
+  grid.replaceChildren();
+
+  const tasks = getWorkProgramTasks();
+
+  const visibleTasks = tasks.filter(task =>
+    task.plannedStartDate <= monthEnd &&
+    task.plannedEndDate >= monthStart
+  );
+
+  const today = new Date();
+  const todayString =
+    today.getFullYear() + '-' +
+    String(today.getMonth() + 1).padStart(2, '0') + '-' +
+    String(today.getDate()).padStart(2, '0');
+
+  // ANA ZAMAN ÇİZELGESİ
+  const timeline = document.createElement('div');
+
+  timeline.style.minWidth =
+    (120 + daysInMonth * 25) + 'px';
+
+  // BAŞLIK SATIRI
+  const header = document.createElement('div');
+
+  header.style.display = 'grid';
+  header.style.gridTemplateColumns =
+    '120px ' + (daysInMonth * 25) + 'px';
+
+  header.className = 'mb-2';
+
+  const taskHeading = document.createElement('div');
+  taskHeading.textContent = 'Görev';
+  taskHeading.className =
+    'text-xs font-bold text-[var(--text-muted)] py-2';
+
+  header.appendChild(taskHeading);
+
+  const dayHeader = document.createElement('div');
+  dayHeader.style.display = 'grid';
+  dayHeader.style.gridTemplateColumns =
+    'repeat(' + daysInMonth + ', 25px)';
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dayCell = document.createElement('div');
+    dayCell.textContent = day;
+    dayCell.className =
+      'text-center text-[10px] font-semibold text-[var(--text-muted)] py-2 border-l border-[var(--border-color)]';
+
+    dayHeader.appendChild(dayCell);
+  }
+
+  header.appendChild(dayHeader);
+  timeline.appendChild(header);
+
+  // GÖREV SATIRLARI
+  if (visibleTasks.length === 0) {
+    const empty = document.createElement('p');
+    empty.className =
+      'text-sm text-[var(--text-muted)] py-6 text-center';
+    empty.textContent =
+      'Bu ay için planlanmış görev bulunmuyor.';
+
+    timeline.appendChild(empty);
+  }
+
+  visibleTasks.forEach(task => {
+    const row = document.createElement('div');
+
+    row.style.display = 'grid';
+    row.style.gridTemplateColumns =
+      '120px ' + (daysInMonth * 25) + 'px';
+
+    row.className =
+      'items-center border-t border-[var(--border-color)] py-2';
+
+    // GÖREV ADI
+    const taskName = document.createElement('div');
+    taskName.className =
+      'text-xs font-semibold text-[var(--text-main)] pr-2 break-words';
+
+    taskName.textContent = task.title;
+    row.appendChild(taskName);
+
+    // GÖREVİN ZAMAN ÇİZELGESİ
+    const track = document.createElement('div');
+
+    track.style.display = 'grid';
+    track.style.gridTemplateColumns =
+      'repeat(' + daysInMonth + ', 25px)';
+    track.style.position = 'relative';
+    track.style.minHeight = '30px';
+
+    // Gün ayraçları
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dayCell = document.createElement('div');
+
+      dayCell.style.gridColumn = String(day);
+      dayCell.style.gridRow = '1';
+      dayCell.style.minHeight = '30px';
+
+      dayCell.className =
+        'border-l border-[var(--border-color)]';
+
+      track.appendChild(dayCell);
+    }
+
+    // Ay dışına taşan görevleri ay içinde göster
+    const visibleStart =
+      task.plannedStartDate < monthStart
+        ? monthStart
+        : task.plannedStartDate;
+
+    const visibleEnd =
+      task.plannedEndDate > monthEnd
+        ? monthEnd
+        : task.plannedEndDate;
+
+    const startDay = Number(visibleStart.slice(8, 10));
+    const endDay = Number(visibleEnd.slice(8, 10));
+
+    const isLate =
+      task.plannedEndDate < todayString &&
+      task.status !== 'Tamamlandı' &&
+      !task.actualEndDate;
+
+    let colorClass = 'bg-gray-300 text-gray-800';
+
+    if (isLate) {
+      colorClass = 'bg-red-500 text-white';
+    } else if (task.status === 'Tamamlandı') {
+      colorClass = 'bg-green-500 text-white';
+    } else if (task.status === 'Devam Ediyor') {
+      colorClass = 'bg-blue-500 text-white';
+    }
+
+    const bar = document.createElement('button');
+
+    bar.type = 'button';
+    bar.style.gridColumn =
+      startDay + ' / ' + (endDay + 1);
+    bar.style.gridRow = '1';
+    bar.style.zIndex = '2';
+    bar.style.minWidth = '0';
+
+    bar.className =
+      'self-center mx-0.5 h-6 rounded-md px-1 text-[9px] font-bold truncate ' +
+      colorClass;
+
+    bar.textContent = task.title;
+    bar.title = task.title;
+
+    bar.addEventListener('click', () => {
+      window.switchWorkProgramView('list');
+      window.editWorkProgramTask(task.id);
+    });
+
+    track.appendChild(bar);
+    row.appendChild(track);
+    timeline.appendChild(row);
+  });
+
+  grid.appendChild(timeline);
 };
 
 
