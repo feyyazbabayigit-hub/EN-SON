@@ -585,6 +585,22 @@
       </div>
       <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
     </div>
+    
+    
+<!-- İş Programı Kartı -->
+<div onclick="window.switchTab('work-program')" class="theme-card p-4 rounded-2xl border border-[var(--border-color)] hover:border-[var(--accent)] transition-all cursor-pointer flex items-center justify-between">
+  <div class="flex items-center gap-3">
+    <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+      <i class="fa-solid fa-calendar-days"></i>
+    </div>
+    <div>
+      <h4 class="font-bold text-sm sm:text-base text-[var(--text-main)]">İş Programı</h4>
+      <p class="text-xs text-[var(--text-muted)]">Görevler ve zaman çizelgesi</p>
+    </div>
+  </div>
+  <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+</div>
+
 
     <!-- Kategoriler Kartı -->
     <div onclick="window.switchTab('categories')" class="theme-card p-4 rounded-2xl border border-[var(--border-color)] hover:border-[var(--accent)] transition-all cursor-pointer flex items-center justify-between">
@@ -1500,6 +1516,29 @@
   </div>
 </div>
 </div>
+
+
+<!-- 📋 SEKMESİ: İŞ PROGRAMI -->
+<div id="tab-work-program" class="tab-content hidden space-y-5 max-w-lg">
+
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)]">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+        <i class="fa-solid fa-calendar-days"></i>
+      </div>
+      <div>
+        <h2 class="font-bold text-base text-[var(--text-main)]">İş Programı</h2>
+        <p class="text-xs text-[var(--text-muted)]">Şantiye görevleri ve zaman çizelgesi</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="workProgramContent" class="space-y-4">
+    <!-- İş Programı özellikleri buraya eklenecek -->
+  </div>
+
+</div>
+
 
 <!-- 📅 SEKMESİ: ŞANTİYE AJANDASI -->
 <div id="tab-agenda" class="tab-content hidden space-y-5 max-w-lg">
