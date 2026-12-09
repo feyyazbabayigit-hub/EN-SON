@@ -8047,15 +8047,16 @@ function isValidModuleBackupValue(key, rawValue) {
   }
 
   if (key === 'insaTakip_workProgramTasks') {
-    try {
-      if (!Array.isArray(parsedValue)) return false;
-
-      normalizeTaskList(parsedValue);
-      return true;
-    } catch (workProgramErr) {
+  try {
+    if (typeof window.validateWorkProgramBackupTasks !== 'function') {
       return false;
     }
+
+    return window.validateWorkProgramBackupTasks(parsedValue) === true;
+  } catch (workProgramErr) {
+    return false;
   }
+}
 
   return false;
 }
@@ -12939,6 +12940,10 @@ function updateFilterButtons() {
   window.addWorkProgramTask = addWorkProgramTask;
   window.updateWorkProgramTask = updateWorkProgramTask;
   window.deleteWorkProgramTask = deleteWorkProgramTask;
+  window.validateWorkProgramBackupTasks = function (tasks) {
+  normalizeTaskList(tasks);
+  return true;
+};
 
   try {
     reloadWorkProgramTasks();
