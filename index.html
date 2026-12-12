@@ -675,7 +675,8 @@
 <div class="grid grid-cols-1 gap-3">
 
   <!-- Beton -->
-  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between">
+ <div onclick="window.switchTab('concrete-calculator')"
+  class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between cursor-pointer hover:border-[var(--accent)] transition-all">
     <div class="flex items-center gap-3">
       <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
         <i class="fa-solid fa-cubes-stacked"></i>
@@ -829,9 +830,37 @@
   </div>
 
 </div>
+</div>
 
+<!-- BETON HESABI EKRANI -->
+<div id="tab-concrete-calculator" class="tab-content hidden space-y-4 max-w-lg">
 
+  <!-- Başlık ve Geri Butonu -->
+  <div class="flex items-center justify-between w-full py-2">
 
+    <h2 class="text-lg font-bold text-[var(--text-main)] flex items-center gap-2">
+      <i class="fa-solid fa-cubes-stacked text-[var(--accent)]"></i>
+      Beton Hesabı
+    </h2>
+
+    <button onclick="window.switchTab('calculators')"
+      class="px-4 py-2 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center gap-2">
+      <i class="fa-solid fa-arrow-left"></i>
+      Geri
+    </button>
+
+  </div>
+
+  <!-- Hesaplama Alanı -->
+  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)]">
+
+    <p class="text-sm text-[var(--text-muted)]">
+      Beton hesaplama alanı hazırlanıyor.
+    </p>
+
+  </div>
+
+</div>
 
        <!-- 📊 SEKMESİ: GRAFİK VE ANALİZ -->
 <div id="tab-analytics" class="tab-content hidden space-y-4 max-w-lg">
@@ -3906,9 +3935,12 @@ const titles = {
     'planning-materials': 'Malzeme Planlaması',
     'budget-simulation': 'Bütçe Simülasyonu',
     'analytics': 'Grafik ve Analiz',
-'agenda': 'Şantiye Ajandası',
-'construction-progress': 'İnşaat İlerlemesi'
-};
+    'agenda': 'Şantiye Ajandası',
+    'construction-progress': 'İnşaat İlerlemesi',
+    'work-program': 'İş Programı',
+    'calculators': 'Hesaplama Araçları',
+    'concrete-calculator': 'Beton Hesabı'
+    };
 
   const titleEl = document.getElementById('page-title');
   if (titleEl) titleEl.innerText = titles[tabName] || 'ŞantiyePRO';
