@@ -14052,6 +14052,8 @@ document.querySelectorAll('.concrete-type-btn').forEach(button => {
         <div id="concreteResult"
           class="hidden mt-4 p-4 rounded-xl border border-[var(--accent)]/30 text-center">
         </div>
+        <div id="concreteSavedRecords" class="mt-4 space-y-3">
+        </div>
       `,
       beam: '<p class="text-sm text-[var(--text-muted)]">Kiriş ölçü alanlarını sonraki adımda ekleyeceğiz.</p>',
       slab: '<p class="text-sm text-[var(--text-muted)]">Döşeme ölçü alanlarını sonraki adımda ekleyeceğiz.</p>',
@@ -14066,6 +14068,50 @@ document.querySelectorAll('.concrete-type-btn').forEach(button => {
       </h3>
       ${fields[selectedType]}
     `;
+    
+        function renderSavedConcreteRecords() {
+      const container = document.getElementById('concreteSavedRecords');
+      if (!container) return;
+
+      const floorName = document.getElementById('concreteFloorSelect')?.value;
+      let records = [];
+
+      try {
+        records = JSON.parse(
+          localStorage.getItem('insaTakip_concreteCalculations') || '[]'
+        );
+
+        if (!Array.isArray(records)) return;
+      } catch (error) {
+        container.textContent = 'Kayıtlar okunamadı.';
+        return;
+      }
+
+      const floorRecords = records.filter(item =>
+        item &&
+        item.type === 'column' &&
+        item.floor === floorName
+      );
+
+      if (floorRecords.length === 0) {
+        container.innerHTML = '<p class="text-sm text-[var(--text-muted)]">Bu katta henüz kolon beton kaydı yok.</p>';
+        return;
+      }
+
+      container.innerHTML = `
+        <h4 class="font-bold mb-2">Bu Katın Kolon Kayıtları</h4>
+        ${floorRecords.map((item, index) => `
+          <div class="p-3 rounded-xl border border-[var(--border-color)]">
+            <p class="font-semibold">Kayıt ${index + 1}</p>
+            <p class="text-sm">${item.width} × ${item.depth} × ${item.height} m</p>
+            <p class="text-sm">Kolon adedi: ${item.count}</p>
+            <p class="font-bold text-[var(--accent)]">${Number(item.total).toFixed(3)} m³</p>
+          </div>
+        `).join('')}
+      `;
+    }
+
+    renderSavedConcreteRecords();
 
     const calculateBtn = document.getElementById('calculateConcreteBtn');
 
@@ -14163,6 +14209,7 @@ document.querySelectorAll('.concrete-type-btn').forEach(button => {
           `;
 
           result.classList.remove('hidden');
+          renderSavedConcreteRecords();
 
         } catch (error) {
           records.pop();
