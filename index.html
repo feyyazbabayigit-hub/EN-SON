@@ -14017,12 +14017,30 @@ document.querySelectorAll('.concrete-type-btn').forEach(button => {
       'border-[var(--accent)]',
       'bg-[var(--accent)]/10'
     );
-
-    const selectedType = this.dataset.type;
-    const form = document.getElementById('concreteCalculatorForm');
+    
+        const form = document.getElementById('concreteCalculatorForm');
 
     if (!form) return;
 
+    // Aynı karta tekrar basılırsa formu kapat
+    if (form.dataset.selectedType === this.dataset.type) {
+      form.innerHTML = `
+  <div id="concreteSavedRecords" class="space-y-3"></div>
+`;
+form.dataset.selectedType = '';
+      form.dataset.selectedType = '';
+
+      this.classList.remove(
+        'border-[var(--accent)]',
+        'bg-[var(--accent)]/10'
+      );
+      this.classList.add('border-[var(--border-color)]');
+
+      return;
+    }
+
+    const selectedType = this.dataset.type;
+    
     const formTitles = {
       column: 'Kolon Hesabı',
       beam: 'Kiriş Hesabı',
@@ -14099,7 +14117,7 @@ document.querySelectorAll('.concrete-type-btn').forEach(button => {
       }
 
       container.innerHTML = `
-        <h4 class="font-bold mb-2">Bu Katın Kolon Kayıtları</h4>
+       <h4 class="font-bold mb-2">${floorName} Kolon Kayıtları</h4>
         ${floorRecords.map((item, index) => `
           <div class="p-3 rounded-xl border border-[var(--border-color)]">
             <p class="font-semibold">Kayıt ${index + 1}</p>
@@ -14112,6 +14130,12 @@ document.querySelectorAll('.concrete-type-btn').forEach(button => {
     }
 
     renderSavedConcreteRecords();
+    
+        const floorSelectForRecords = document.getElementById('concreteFloorSelect');
+
+    if (floorSelectForRecords) {
+      floorSelectForRecords.addEventListener('change', renderSavedConcreteRecords);
+    }
 
     const calculateBtn = document.getElementById('calculateConcreteBtn');
 
