@@ -602,6 +602,22 @@
 </div>
 
 
+<!-- Hesaplama Araçları Kartı -->
+<div onclick="window.switchTab('calculators')" class="theme-card p-4 rounded-2xl border border-[var(--border-color)] hover:border-[var(--accent)] transition-all cursor-pointer flex items-center justify-between">
+  <div class="flex items-center gap-3">
+    <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+      <i class="fa-solid fa-calculator"></i>
+    </div>
+    <div>
+      <h4 class="font-bold text-sm sm:text-base text-[var(--text-main)]">Hesaplama Araçları</h4>
+      <p class="text-xs text-[var(--text-muted)]">Şantiye için pratik hesaplama araçları</p>
+    </div>
+  </div>
+  <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+</div>
+
+
+
     <!-- Kategoriler Kartı -->
     <div onclick="window.switchTab('categories')" class="theme-card p-4 rounded-2xl border border-[var(--border-color)] hover:border-[var(--accent)] transition-all cursor-pointer flex items-center justify-between">
       <div class="flex items-center gap-3">
@@ -632,6 +648,189 @@
 
   </div>
 </div>
+
+
+<!-- 📐 SEKMESİ: HESAPLAMA ARAÇLARI -->
+<div id="tab-calculators" class="tab-content hidden space-y-4 max-w-lg">
+
+  <!-- Başlık -->
+  <div class="flex items-center gap-3 theme-card p-4 rounded-2xl border border-[var(--border-color)]">
+    <button onclick="window.switchTab('menu')"
+      class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center">
+      <i class="fa-solid fa-arrow-left"></i>
+    </button>
+    <div>
+      <h2 class="text-xl font-bold text-[var(--text-main)]">
+        <i class="fa-solid fa-calculator text-[var(--accent)]"></i>
+        Hesaplama Araçları
+      </h2>
+      <p class="text-xs text-[var(--text-muted)] mt-0.5">
+        Şantiye hesaplama merkezi
+      </p>
+    </div>
+  </div>
+
+  
+<!-- Hesaplama Kartları -->
+<div class="grid grid-cols-1 gap-3">
+
+  <!-- Beton -->
+  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+        <i class="fa-solid fa-cubes-stacked"></i>
+      </div>
+      <div>
+        <h4 class="font-bold text-sm text-[var(--text-main)]">Beton Hesabı</h4>
+        <p class="text-xs text-[var(--text-muted)]">Kolon, kiriş, döşeme ve temel m³ hesabı</p>
+      </div>
+    </div>
+    <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+  </div>
+
+  <!-- Demir -->
+  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+        <i class="fa-solid fa-grip-lines"></i>
+      </div>
+      <div>
+        <h4 class="font-bold text-sm text-[var(--text-main)]">Demir Hesabı</h4>
+        <p class="text-xs text-[var(--text-muted)]">Çap, boy, adet ve tonaj hesabı</p>
+      </div>
+    </div>
+    <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+  </div>
+
+  <!-- Tuğla Gazbeton -->
+  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+        <i class="fa-solid fa-trowel-bricks"></i>
+      </div>
+      <div>
+        <h4 class="font-bold text-sm text-[var(--text-main)]">Tuğla / Gazbeton Hesabı</h4>
+        <p class="text-xs text-[var(--text-muted)]">Duvar alanı ve adet hesabı</p>
+      </div>
+    </div>
+    <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+  </div>
+
+  <!-- Hafriyat -->
+  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+        <i class="fa-solid fa-truck"></i>
+      </div>
+      <div>
+        <h4 class="font-bold text-sm text-[var(--text-main)]">Hafriyat Hesabı</h4>
+        <p class="text-xs text-[var(--text-muted)]">Kazı hacmi ve nakliye hesabı</p>
+      </div>
+    </div>
+    <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+  </div>
+
+  <!-- Şap -->
+  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+        <i class="fa-solid fa-layer-group"></i>
+      </div>
+      <div>
+        <h4 class="font-bold text-sm text-[var(--text-main)]">Şap Hesabı</h4>
+        <p class="text-xs text-[var(--text-muted)]">Şap hacmi ve malzeme ihtiyacı</p>
+      </div>
+    </div>
+    <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+  </div>
+
+  <!-- Seramik -->
+  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+        <i class="fa-solid fa-border-all"></i>
+      </div>
+      <div>
+        <h4 class="font-bold text-sm text-[var(--text-main)]">Seramik Hesabı</h4>
+        <p class="text-xs text-[var(--text-muted)]">m², kutu, yapıştırıcı ve derz hesabı</p>
+      </div>
+    </div>
+    <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+  </div>
+
+  <!-- Çimento -->
+  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+        <i class="fa-solid fa-sack-xmark"></i>
+      </div>
+      <div>
+        <h4 class="font-bold text-sm text-[var(--text-main)]">Çimento Hesabı</h4>
+        <p class="text-xs text-[var(--text-muted)]">Beton, şap, sıva ve harç hesabı</p>
+      </div>
+    </div>
+    <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+  </div>
+
+  <!-- Mıcır -->
+  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+        <i class="fa-solid fa-mountain"></i>
+      </div>
+      <div>
+        <h4 class="font-bold text-sm text-[var(--text-main)]">Mıcır Hesabı</h4>
+        <p class="text-xs text-[var(--text-muted)]">m³, tonaj, fire ve maliyet hesabı</p>
+      </div>
+    </div>
+    <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+  </div>
+
+  <!-- Kalıp Plywood -->
+  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+        <i class="fa-solid fa-table-cells-large"></i>
+      </div>
+      <div>
+        <h4 class="font-bold text-sm text-[var(--text-main)]">Kalıp / Plywood Hesabı</h4>
+        <p class="text-xs text-[var(--text-muted)]">Kalıp alanı, levha ve maliyet hesabı</p>
+      </div>
+    </div>
+    <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+  </div>
+
+  <!-- Yalıtım Membran -->
+  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+        <i class="fa-solid fa-shield-halved"></i>
+      </div>
+      <div>
+        <h4 class="font-bold text-sm text-[var(--text-main)]">Yalıtım / Membran Hesabı</h4>
+        <p class="text-xs text-[var(--text-muted)]">m², bindirme, rulo ve maliyet hesabı</p>
+      </div>
+    </div>
+    <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+  </div>
+
+  <!-- Sıva Boya -->
+  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+        <i class="fa-solid fa-paint-roller"></i>
+      </div>
+      <div>
+        <h4 class="font-bold text-sm text-[var(--text-main)]">Sıva / Boya Hesabı</h4>
+        <p class="text-xs text-[var(--text-muted)]">Duvar alanı ve malzeme hesabı</p>
+      </div>
+    </div>
+    <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+  </div>
+
+</div>
+
+
 
 
        <!-- 📊 SEKMESİ: GRAFİK VE ANALİZ -->
