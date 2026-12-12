@@ -832,24 +832,29 @@
 </div>
 </div>
 
-<!-- BETON HESABI EKRANI -->
-<div id="tab-concrete-calculator" class="tab-content hidden space-y-4 max-w-lg">
+<!-- Beton Hesabı Başlık Kartı -->
+<div class="flex items-center justify-between gap-2.5 theme-card p-3.5 sm:p-4 rounded-2xl border border-[var(--border-color)]">
 
-  <!-- Başlık ve Geri Butonu -->
-  <div class="flex items-center justify-between w-full py-2">
+  <div class="flex items-center gap-2.5 min-w-0">
+    <div class="w-8 h-8 rounded-lg bg-amber-500/15 flex items-center justify-center text-amber-500 shrink-0">
+      <i class="fa-solid fa-cubes-stacked text-sm"></i>
+    </div>
 
-    <h2 class="text-lg font-bold text-[var(--text-main)] flex items-center gap-2">
-      <i class="fa-solid fa-cubes-stacked text-[var(--accent)]"></i>
+    <h2 class="text-base sm:text-xl font-bold text-[var(--text-main)] tracking-tight truncate">
       Beton Hesabı
     </h2>
-
-    <button onclick="window.switchTab('calculators')"
-      class="px-4 py-2 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center gap-2">
-      <i class="fa-solid fa-arrow-left"></i>
-      Geri
-    </button>
-
   </div>
+
+  <button type="button"
+    onclick="window.switchTab('calculators')"
+    class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/20 flex items-center gap-1.5 shrink-0 transition-all cursor-pointer">
+
+    <i class="fa-solid fa-arrow-left text-xs"></i>
+    <span>Geri</span>
+
+  </button>
+
+</div>
 
   <!-- Hesaplama Alanı -->
   <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)]">
