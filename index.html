@@ -13910,8 +13910,9 @@ window.renderWorkProgramTasks();
     'Perde':    { length: '5.00', width: '0.25', height: '3.00' },
     'Merdiven': { length: '3.00', width: '1.20', height: '0.15' }
   };
-  let calculations = [];
-  let storageError = null;
+ let calculations = [];
+let editingCalculationId = null;
+let storageError = null;
 
   function notify(message, type) {
     if (typeof window.showToast === 'function') {
@@ -14076,6 +14077,58 @@ function renderCalculationTotals() {
     row.append(labelElement, valueElement);
     container.appendChild(row);
   }
+  
+    function beginEdit(calculation) {
+    editingCalculationId = calculation.id;
+
+    fields.element.value = calculation.element;
+    fields.floor.value = calculation.floor;
+    fields.concreteClass.value = calculation.concreteClass;
+    fields.wasteRate.value = calculation.wasteRate;
+    fields.count.value = calculation.count;
+    fields.length.value = calculation.length;
+    fields.width.value = calculation.width;
+    fields.height.value = calculation.height;
+
+    updateDimensionPlaceholders();
+
+    calculateButton.textContent = 'Değişiklikleri Kaydet';
+    renderHistory();
+
+    fields.element.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center'
+    });
+  }
+
+  function deleteCalculation(id) {
+    if (storageError) {
+      throw new Error('Kayıtlar okunamadığı için silme işlemi yapılamıyor.');
+    }
+
+    const nextCalculations = calculations.filter(item => item.id !== id);
+
+    if (nextCalculations.length === calculations.length) {
+      throw new Error('Silinecek beton hesabı kaydı bulunamadı.');
+    }
+
+    const serialized = JSON.stringify(nextCalculations);
+    localStorage.setItem(STORAGE_KEY, serialized);
+
+    if (localStorage.getItem(STORAGE_KEY) !== serialized) {
+      throw new Error('Silme işlemi depolama doğrulamasından geçmedi.');
+    }
+
+    calculations = nextCalculations;
+
+    if (editingCalculationId === id) {
+      editingCalculationId = null;
+      calculateButton.textContent = 'Hesapla';
+    }
+
+    renderCalculationTotals();
+    renderHistory();
+  }
 
   function renderHistory() {
     const floor = fields.floor.value;
@@ -14153,26 +14206,77 @@ addHistoryValue(
         `${formatVolume(calculation.totalVolume)} m³`,
         'font-bold text-[var(--accent)]'
       );
+      const actions = document.createElement('div');
+      actions.className =
+        'flex gap-2 pt-2 border-t border-[var(--border-color)]';
 
+      const editButton = document.createElement('button');
+      editButton.type = 'button';
+      editButton.className =
+        'flex-1 rounded-lg border border-[var(--border-color)] px-3 py-2 text-xs font-semibold text-[var(--text-main)]';
+      editButton.textContent = 'Düzenle';
+      editButton.addEventListener('click', () => beginEdit(calculation));
+
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className =
+        'flex-1 rounded-lg border border-red-400 px-3 py-2 text-xs font-semibold text-red-500';
+      deleteButton.textContent = 'Sil';
+      deleteButton.addEventListener('click', () => {
+        if (!window.confirm('Bu beton hesabı kaydını silmek istiyor musunuz?')) return;
+
+        try {
+          deleteCalculation(calculation.id);
+        } catch (error) {
+          console.error('Beton hesabı kaydı silinemedi:', error);
+          notify(error.message || 'Kayıt silinemedi.', 'error');
+        }
+      });
+
+      actions.append(editButton, deleteButton);
+      card.appendChild(actions);
+      
       fields.historyList.appendChild(card);
     });
   }
 window.resetConcreteCalculatorData = function () {
   calculations = [];
+  editingCalculationId = null;
   storageError = null;
 
+  calculateButton.textContent = 'Hesapla';
+
+  fields.element.value = 'Kolon';
+  fields.count.value = '';
+  fields.length.value = '';
+  fields.width.value = '';
+  fields.height.value = '';
+
+  updateDimensionPlaceholders();
   renderCalculationTotals();
   renderHistory();
 };
-  
-  function saveCalculation(record) {
+  function saveCalculation(record, replaceId = null) {
     if (storageError) {
       throw new Error(
         'Önceki kayıtlar okunamadığı için yeni kayıt güvenle kaydedilemedi.'
       );
     }
 
-    const nextCalculations = [...calculations, record];
+    const nextCalculations = [...calculations];
+
+    if (replaceId === null) {
+      nextCalculations.push(record);
+    } else {
+      const index = nextCalculations.findIndex(item => item.id === replaceId);
+
+      if (index === -1) {
+        throw new Error('Düzenlenecek beton hesabı kaydı bulunamadı.');
+      }
+
+      nextCalculations[index] = record;
+    }
+
     const serialized = JSON.stringify(nextCalculations);
 
     localStorage.setItem(STORAGE_KEY, serialized);
@@ -14225,9 +14329,19 @@ window.resetConcreteCalculatorData = function () {
         throw new Error('Hesaplanan hacim geçerli sayı sınırlarını aşıyor.');
       }
 
+const existingRecord = editingCalculationId
+  ? calculations.find(item => item.id === editingCalculationId)
+  : null;
+
+if (editingCalculationId && !existingRecord) {
+  throw new Error('Düzenlenecek kayıt bulunamadı.');
+}
+
 const record = {
-  id: createId(),
-  timestamp: new Date().toISOString(),
+  id: existingRecord ? existingRecord.id : createId(),
+  timestamp: existingRecord
+    ? existingRecord.timestamp
+    : new Date().toISOString(),
   element: fields.element.value,
   floor: fields.floor.value,
   concreteClass: fields.concreteClass.value,
@@ -14241,9 +14355,18 @@ const record = {
   totalVolume: rawTotalVolume
 };
 
-      saveCalculation(record);
-      renderCalculationTotals();
-      renderHistory();
+saveCalculation(record, existingRecord ? existingRecord.id : null);
+
+editingCalculationId = null;
+calculateButton.textContent = 'Hesapla';
+
+renderCalculationTotals();
+renderHistory();
+
+notify(
+  existingRecord ? 'Beton hesabı güncellendi.' : 'Beton hesabı kaydedildi.',
+  'success'
+);
     } catch (error) {
       console.error('Beton hesabı tamamlanamadı:', error);
       notify(error.message || 'Beton hesabı kaydedilemedi.', 'error');
