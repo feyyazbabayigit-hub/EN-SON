@@ -14019,10 +14019,18 @@ window.renderWorkProgramTasks();
   }
 
   function setResultValues(result) {
-    fields.netVolume.textContent = `${formatVolume(result.netVolume)} m³`;
-    fields.wasteVolume.textContent = `${formatVolume(result.wasteVolume)} m³`;
-    fields.totalVolume.textContent = `${formatVolume(result.totalVolume)} m³`;
+  const netVolume = document.getElementById('concreteNetVolume');
+  const wasteVolume = document.getElementById('concreteWasteVolume');
+  const totalVolume = document.getElementById('concreteTotalVolume');
+
+  if (!netVolume || !wasteVolume || !totalVolume) {
+    throw new Error('Beton Hesabı sonuç alanları bulunamadı.');
   }
+
+  netVolume.textContent = `${formatVolume(result.netVolume)} m³`;
+  wasteVolume.textContent = `${formatVolume(result.wasteVolume)} m³`;
+  totalVolume.textContent = `${formatVolume(result.totalVolume)} m³`;
+}
 
   function addHistoryValue(container, label, value, valueClass) {
     const row = document.createElement('div');
