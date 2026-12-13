@@ -14558,6 +14558,718 @@ notify(
   renderHistory();
 })();
 
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'insaTakip_rebarCalculations';
+  const INITIALIZED_FLAG = '__santiyeProRebarCalculatorInitialized';
+  const CORRUPT_BACKUP_PREFIX = 'insaTakipCorrupt_rebarCalculations_';
+
+  if (window[INITIALIZED_FLAG]) return;
+
+  const $ = id => document.getElementById(id);
+
+  const fields = {
+    floor: $('rebarFloor'),
+    element: $('rebarElement'),
+    diameter: $('rebarDiameter'),
+    unitWeight: $('rebarUnitWeight'),
+    count: $('rebarCount'),
+    length: $('rebarLength'),
+    wasteRate: $('rebarWasteRate'),
+    submitButton: $('rebarSubmitButton'),
+    cancelEdit: $('rebarCancelEdit'),
+    floorNet: $('rebarFloorNet'),
+    floorWaste: $('rebarFloorWaste'),
+    floorTotal: $('rebarFloorTotal'),
+    projectNet: $('rebarProjectNet'),
+    projectWaste: $('rebarProjectWaste'),
+    projectTotal: $('rebarProjectTotal'),
+    historyCount: $('rebarHistoryCount'),
+    historyList: $('rebarHistoryList')
+  };
+
+  const requiredFields = Object.values(fields);
+  if (requiredFields.some(field => !field)) {
+    console.error('Demir Hesabı başlatılamadı: Gerekli HTML alanları bulunamadı.');
+    return;
+  }
+
+  const validFloors = new Set(
+    Array.from(fields.floor.options, option => option.value)
+  );
+  const validElements = new Set(
+    Array.from(fields.element.options, option => option.value)
+  );
+  const validDiameters = new Set(
+    Array.from(fields.diameter.options, option => option.value)
+  );
+
+  let calculations = [];
+  let editingCalculationId = null;
+  let storageError = null;
+  let storageReadBlocked = false;
+
+  function notify(message, type) {
+    if (typeof window.showToast === 'function') {
+      window.showToast(message, type || 'error');
+    } else {
+      console.error(message);
+    }
+  }
+
+  function escapeText(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[char]);
+  }
+
+  function formatNumber(value, fractionDigits) {
+    return Number(value).toLocaleString('tr-TR', {
+      minimumFractionDigits: fractionDigits,
+      maximumFractionDigits: fractionDigits
+    });
+  }
+
+  function formatKg(value) {
+    return `${formatNumber(value, 2)} kg`;
+  }
+
+  function isValidRecord(record) {
+    return Boolean(
+      record &&
+      typeof record === 'object' &&
+      !Array.isArray(record) &&
+      typeof record.id === 'string' &&
+      record.id &&
+      typeof record.timestamp === 'string' &&
+      Number.isFinite(Date.parse(record.timestamp)) &&
+      validFloors.has(record.floor) &&
+      validElements.has(record.element) &&
+      validDiameters.has(String(record.diameter)) &&
+      Number.isInteger(record.count) &&
+      record.count >= 1 &&
+      Number.isFinite(record.length) &&
+      record.length > 0 &&
+      Number.isFinite(record.wasteRate) &&
+      record.wasteRate >= 0 &&
+      ['unitWeight', 'netWeight', 'wasteWeight', 'totalWeight'].every(key =>
+        typeof record[key] === 'number' &&
+        Number.isFinite(record[key]) &&
+        record[key] >= 0
+      )
+    );
+  }
+
+  function createCorruptBackup(raw) {
+    try {
+      let key;
+      do {
+        key = `${CORRUPT_BACKUP_PREFIX}${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+      } while (localStorage.getItem(key) !== null);
+
+      localStorage.setItem(key, raw);
+
+      if (localStorage.getItem(key) === raw) {
+        return key;
+      }
+    } catch (error) {
+      console.error('Demir Hesabı bozuk veri yedeği oluşturulamadı:', error);
+    }
+
+    return null;
+  }
+
+  function loadCalculations() {
+    let raw;
+
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+    } catch (error) {
+      storageReadBlocked = true;
+      storageError = 'Kayıtlar okunamadı; kayıt ekleme ve düzenleme kilitlendi.';
+      console.error('Demir Hesabı kayıtları okunamadı:', error);
+      return;
+    }
+
+    if (raw === null) {
+      calculations = [];
+      storageReadBlocked = false;
+      storageError = null;
+      return;
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      createCorruptBackup(raw);
+      storageReadBlocked = true;
+      storageError = 'Kayıt verisi bozuk; kayıt ekleme ve düzenleme kilitlendi.';
+      console.error('Demir Hesabı JSON verisi çözümlenemedi:', error);
+      return;
+    }
+
+    if (!Array.isArray(parsed)) {
+      createCorruptBackup(raw);
+      storageReadBlocked = true;
+      storageError = 'Kayıt verisi geçersiz; kayıt ekleme ve düzenleme kilitlendi.';
+      return;
+    }
+
+    const validRecords = parsed.filter(isValidRecord);
+    const droppedCount = parsed.length - validRecords.length;
+
+    if (droppedCount > 0) {
+      const backupKey = createCorruptBackup(raw);
+
+      if (!backupKey) {
+        storageReadBlocked = true;
+        storageError =
+          'Geçersiz kayıtlar yedeklenemedi; kayıt ekleme ve düzenleme kilitlendi.';
+        return;
+      }
+
+      calculations = validRecords;
+      storageReadBlocked = false;
+      storageError =
+        `${droppedCount} geçersiz kayıt yedeklendi ve ayıklandı.`;
+      return;
+    }
+
+    calculations = validRecords;
+    storageReadBlocked = false;
+    storageError = null;
+  }
+
+  function parseTurkishNumber(rawValue, label) {
+    const value = String(rawValue ?? '').trim().replace(/\s/g, '');
+
+    if (!value) {
+      throw new Error(`${label} alanı boş bırakılamaz.`);
+    }
+
+    let normalized;
+
+    if (value.includes(',')) {
+      if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/.test(value)) {
+        throw new Error(`${label} için geçerli bir sayı girin.`);
+      }
+      normalized = value.replace(/\./g, '').replace(',', '.');
+    } else {
+      if (!/^\d+(?:\.\d+)?$/.test(value)) {
+        throw new Error(`${label} için geçerli bir sayı girin.`);
+      }
+      normalized = value;
+    }
+
+    const number = Number(normalized);
+    if (!Number.isFinite(number)) {
+      throw new Error(`${label} için geçerli bir sayı girin.`);
+    }
+
+    return number;
+  }
+
+  function updateUnitWeight() {
+    const diameter = Number(fields.diameter.value);
+    if (!Number.isFinite(diameter) || diameter <= 0) {
+      fields.unitWeight.textContent = '0,000 kg/m';
+      return;
+    }
+
+    const unitWeight = (diameter * diameter) / 162;
+    fields.unitWeight.textContent =
+      `${formatNumber(unitWeight, 3)} kg/m`;
+  }
+
+  function createId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
+    }
+
+    return `rebar_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+  }
+
+  function sumRecords(records) {
+    return records.reduce(
+      (totals, record) => ({
+        netWeight: totals.netWeight + record.netWeight,
+        wasteWeight: totals.wasteWeight + record.wasteWeight,
+        totalWeight: totals.totalWeight + record.totalWeight
+      }),
+      { netWeight: 0, wasteWeight: 0, totalWeight: 0 }
+    );
+  }
+
+  function setText(element, text) {
+    if (element) element.textContent = text;
+  }
+
+  function renderTotals() {
+    const floor = fields.floor.value;
+    const floorRecords = calculations.filter(
+      record => record.floor === floor
+    );
+
+    const floorTotals = sumRecords(floorRecords);
+    const projectTotals = sumRecords(calculations);
+
+    setText(fields.floorNet, formatKg(floorTotals.netWeight));
+    setText(fields.floorWaste, formatKg(floorTotals.wasteWeight));
+    setText(fields.floorTotal, formatKg(floorTotals.totalWeight));
+
+    setText(fields.projectNet, formatKg(projectTotals.netWeight));
+    setText(fields.projectWaste, formatKg(projectTotals.wasteWeight));
+    setText(fields.projectTotal, formatKg(projectTotals.totalWeight));
+
+    fields.historyCount.textContent = `${floorRecords.length} Kayıt`;
+  }
+
+  function clearEditState() {
+    editingCalculationId = null;
+    fields.submitButton.innerHTML = 'Hesapla ve Kaydet';
+    fields.cancelEdit.hidden = true;
+  }
+
+  function beginEdit(record) {
+    editingCalculationId = record.id;
+
+    fields.floor.value = record.floor;
+    fields.element.value = record.element;
+    fields.diameter.value = String(record.diameter);
+    fields.count.value = String(record.count);
+    fields.length.value = String(record.length).replace('.', ',');
+    fields.wasteRate.value = String(record.wasteRate).replace('.', ',');
+
+    updateUnitWeight();
+    fields.submitButton.textContent = 'Değişiklikleri Kaydet';
+    fields.cancelEdit.hidden = false;
+
+    fields.element.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center'
+    });
+  }
+
+  function persistCalculations(nextCalculations) {
+    const serialized = JSON.stringify(nextCalculations);
+    let previousRaw;
+
+    try {
+      previousRaw = localStorage.getItem(STORAGE_KEY);
+    } catch (readError) {
+      storageReadBlocked = true;
+      throw new Error('Önceki Demir Hesabı verisi okunamadı; kayıt yapılamadı.');
+    }
+
+    try {
+      localStorage.setItem(STORAGE_KEY, serialized);
+
+      if (localStorage.getItem(STORAGE_KEY) !== serialized) {
+        throw new Error('Yerel depolama yazma doğrulaması başarısız oldu.');
+      }
+    } catch (writeError) {
+      try {
+        if (previousRaw === null) {
+          localStorage.removeItem(STORAGE_KEY);
+        } else {
+          localStorage.setItem(STORAGE_KEY, previousRaw);
+        }
+
+        if (localStorage.getItem(STORAGE_KEY) !== previousRaw) {
+          throw new Error('Önceki Demir Hesabı verisi doğrulanamadı.');
+        }
+      } catch (rollbackError) {
+        storageReadBlocked = true;
+        console.error('Demir Hesabı yazma rollback/doğrulama hatası:', rollbackError);
+      }
+
+      const failure = new Error(
+        'Kayıt yazılamadı; mevcut Demir Hesabı verileri korundu.'
+      );
+      failure.cause = writeError;
+      throw failure;
+    }
+
+    calculations = nextCalculations;
+  }
+
+  function saveCalculation(record) {
+    if (storageReadBlocked) {
+      throw new Error(
+        'Kayıt verisi güvenle okunamadığı için ekleme veya düzenleme yapılamıyor.'
+      );
+    }
+
+    const nextCalculations = [...calculations];
+
+    if (editingCalculationId) {
+      const index = nextCalculations.findIndex(
+        item => item.id === editingCalculationId
+      );
+
+      if (index === -1) {
+        throw new Error('Düzenlenecek Demir Hesabı kaydı bulunamadı.');
+      }
+
+      nextCalculations[index] = record;
+    } else {
+      nextCalculations.push(record);
+    }
+
+    persistCalculations(nextCalculations);
+  }
+
+  function deleteCalculation(id) {
+    if (storageReadBlocked) {
+      throw new Error(
+        'Kayıt verisi güvenle okunamadığı için silme yapılamıyor.'
+      );
+    }
+
+    const nextCalculations = calculations.filter(
+      record => record.id !== id
+    );
+
+    if (nextCalculations.length === calculations.length) {
+      throw new Error('Silinecek Demir Hesabı kaydı bulunamadı.');
+    }
+
+    persistCalculations(nextCalculations);
+
+    if (editingCalculationId === id) {
+      clearEditState();
+    }
+
+    renderTotals();
+    renderHistory();
+  }
+
+  function addHistoryValue(container, label, value, valueClass) {
+    const row = document.createElement('div');
+    row.className = 'flex items-center justify-between gap-3 text-xs';
+
+    const labelElement = document.createElement('span');
+    labelElement.className = 'text-[var(--text-muted)]';
+    labelElement.textContent = label;
+
+    const valueElement = document.createElement('strong');
+    valueElement.className =
+      valueClass || 'font-semibold text-[var(--text-main)]';
+    valueElement.textContent = value;
+
+    row.append(labelElement, valueElement);
+    container.appendChild(row);
+  }
+
+  function renderHistory() {
+    const floor = fields.floor.value;
+    const floorRecords = calculations.filter(
+      record => record.floor === floor
+    );
+
+    fields.historyCount.textContent = `${floorRecords.length} Kayıt`;
+
+    fields.historyList
+      .querySelectorAll('[data-rebar-history-record]')
+      .forEach(card => card.remove());
+
+    const staticEmptyMessage = fields.historyList.querySelector('p');
+
+    if (floorRecords.length === 0) {
+      if (staticEmptyMessage) {
+        staticEmptyMessage.hidden = false;
+        staticEmptyMessage.textContent = storageError
+          ? storageError
+          : 'Bu katta henüz hesaplama kaydı yok.';
+      }
+      return;
+    }
+
+    if (staticEmptyMessage) {
+      staticEmptyMessage.hidden = true;
+    }
+
+    [...floorRecords].reverse().forEach(record => {
+      const card = document.createElement('div');
+      card.dataset.rebarHistoryRecord = 'true';
+      card.className =
+        'rounded-xl border border-[var(--border-color)] bg-[var(--bg-main)] p-3 space-y-2';
+
+      const title = document.createElement('div');
+      title.className = 'flex items-start justify-between gap-2';
+
+      const element = document.createElement('strong');
+      element.className = 'text-sm font-bold text-[var(--text-main)]';
+      element.textContent = record.element;
+
+      const diameter = document.createElement('span');
+      diameter.className =
+        'shrink-0 rounded-lg border border-[var(--accent)]/20 bg-[var(--accent)]/10 px-2 py-1 text-[10px] font-bold text-[var(--accent)]';
+      diameter.textContent = `Ø${record.diameter}`;
+
+      title.append(element, diameter);
+      card.appendChild(title);
+
+      addHistoryValue(card, 'Adet', String(record.count));
+      addHistoryValue(
+        card,
+        'Tek parça',
+        `${formatNumber(record.length, 2)} m`
+      );
+      addHistoryValue(
+        card,
+        'Birim ağırlık',
+        `${formatNumber(record.unitWeight, 3)} kg/m`
+      );
+      addHistoryValue(card, 'Net demir', formatKg(record.netWeight));
+      addHistoryValue(
+        card,
+        'Fire',
+        formatKg(record.wasteWeight),
+        'font-semibold text-amber-500'
+      );
+      addHistoryValue(
+        card,
+        'Toplam demir',
+        formatKg(record.totalWeight),
+        'font-bold text-[var(--accent)]'
+      );
+
+      const actions = document.createElement('div');
+      actions.className =
+        'flex gap-2 pt-2 border-t border-[var(--border-color)]';
+
+      const editButton = document.createElement('button');
+      editButton.type = 'button';
+      editButton.className =
+        'flex-1 rounded-lg border border-[var(--border-color)] px-3 py-2 text-xs font-semibold text-[var(--text-main)]';
+      editButton.textContent = 'Düzenle';
+      editButton.addEventListener('click', () => beginEdit(record));
+
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className =
+        'flex-1 rounded-lg border border-red-400 px-3 py-2 text-xs font-semibold text-red-500';
+      deleteButton.textContent = 'Sil';
+      deleteButton.addEventListener('click', () => {
+        if (!window.confirm(
+          'Bu Demir Hesabı kaydını silmek istiyor musunuz?'
+        )) return;
+
+        try {
+          deleteCalculation(record.id);
+          notify('Demir Hesabı kaydı silindi.', 'success');
+        } catch (error) {
+          console.error('Demir Hesabı kaydı silinemedi:', error);
+          notify(error.message || 'Demir Hesabı kaydı silinemedi.', 'error');
+        }
+      });
+
+      actions.append(editButton, deleteButton);
+      card.appendChild(actions);
+      fields.historyList.appendChild(card);
+    });
+  }
+
+  function resetForm() {
+    fields.count.value = '';
+    fields.length.value = '';
+    fields.wasteRate.value = '0';
+    clearEditState();
+  }
+
+  function calculateAndSave() {
+    try {
+      if (!validFloors.has(fields.floor.value)) {
+        throw new Error('Geçerli bir kat seçin.');
+      }
+
+      if (!validElements.has(fields.element.value)) {
+        throw new Error('Geçerli bir donatı elemanı seçin.');
+      }
+
+      if (!validDiameters.has(fields.diameter.value)) {
+        throw new Error('Geçerli bir demir çapı seçin.');
+      }
+
+      const diameter = Number(fields.diameter.value);
+      const count = parseTurkishNumber(fields.count.value, 'Adet');
+      const length = parseTurkishNumber(
+        fields.length.value,
+        'Tek parça uzunluğu'
+      );
+      const wasteRate = parseTurkishNumber(
+        fields.wasteRate.value,
+        'Fire oranı'
+      );
+
+      if (!Number.isInteger(count) || count < 1) {
+        throw new Error('Adet, 1 veya daha büyük bir tam sayı olmalıdır.');
+      }
+
+      if (length <= 0) {
+        throw new Error('Tek parça uzunluğu sıfırdan büyük olmalıdır.');
+      }
+
+      if (wasteRate < 0) {
+        throw new Error('Fire oranı negatif olamaz.');
+      }
+
+      const unitWeight = (diameter * diameter) / 162;
+      const netWeight = count * length * unitWeight;
+      const wasteWeight = netWeight * (wasteRate / 100);
+      const totalWeight = netWeight + wasteWeight;
+
+      if (
+        !Number.isFinite(netWeight) ||
+        !Number.isFinite(wasteWeight) ||
+        !Number.isFinite(totalWeight)
+      ) {
+        throw new Error('Hesaplanan ağırlık geçerli sayı sınırlarını aşıyor.');
+      }
+
+      const existingRecord = editingCalculationId
+        ? calculations.find(record => record.id === editingCalculationId)
+        : null;
+
+      if (editingCalculationId && !existingRecord) {
+        throw new Error('Düzenlenecek kayıt bulunamadı.');
+      }
+
+      const record = {
+        id: existingRecord ? existingRecord.id : createId(),
+        timestamp: existingRecord
+          ? existingRecord.timestamp
+          : new Date().toISOString(),
+        floor: fields.floor.value,
+        element: fields.element.value,
+        diameter,
+        count,
+        length,
+        wasteRate,
+        unitWeight,
+        netWeight,
+        wasteWeight,
+        totalWeight
+      };
+
+      saveCalculation(record);
+      clearEditState();
+      resetForm();
+
+      renderTotals();
+      renderHistory();
+
+      notify(
+        existingRecord
+          ? 'Demir Hesabı kaydı güncellendi.'
+          : 'Demir Hesabı kaydı hesaplandı ve kaydedildi.',
+        'success'
+      );
+    } catch (error) {
+      console.error('Demir Hesabı hesaplaması tamamlanamadı:', error);
+      notify(
+        error.message || 'Demir Hesabı kaydedilemedi.',
+        'error'
+      );
+    }
+  }
+
+  function renderRebarCalculator() {
+    loadCalculations();
+    updateUnitWeight();
+    renderTotals();
+    renderHistory();
+  }
+
+  function resetRebarCalculatorData() {
+    let previousRaw;
+
+    try {
+      previousRaw = localStorage.getItem(STORAGE_KEY);
+    } catch (error) {
+      storageError = 'Demir Hesabı kayıtları okunamadığı için sıfırlanamadı.';
+      console.error('Demir Hesabı sıfırlama öncesi okuma hatası:', error);
+      notify(storageError, 'error');
+      return false;
+    }
+
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+
+      if (localStorage.getItem(STORAGE_KEY) !== null) {
+        throw new Error('Sıfırlama depolama doğrulamasından geçmedi.');
+      }
+    } catch (error) {
+      try {
+        if (previousRaw === null) {
+          localStorage.removeItem(STORAGE_KEY);
+        } else {
+          localStorage.setItem(STORAGE_KEY, previousRaw);
+        }
+
+        if (localStorage.getItem(STORAGE_KEY) !== previousRaw) {
+          throw new Error('Önceki kayıt verisi geri yüklenemedi.');
+        }
+      } catch (rollbackError) {
+        storageReadBlocked = true;
+        console.error('Demir Hesabı sıfırlama rollback hatası:', rollbackError);
+      }
+
+      storageError = 'Demir Hesabı sıfırlanamadı; mevcut kayıtlar korundu.';
+      console.error('Demir Hesabı sıfırlama hatası:', error);
+      notify(storageError, 'error');
+      return false;
+    }
+
+    calculations = [];
+    storageReadBlocked = false;
+    storageError = null;
+    editingCalculationId = null;
+    fields.floor.value = 'Temel';
+    fields.element.value = 'Kolon';
+    fields.diameter.value = '12';
+    fields.count.value = '';
+    fields.length.value = '';
+    fields.wasteRate.value = '0';
+    fields.submitButton.textContent = 'Hesapla ve Kaydet';
+    fields.cancelEdit.hidden = true;
+
+    updateUnitWeight();
+    renderTotals();
+    renderHistory();
+    return true;
+  }
+
+  loadCalculations();
+  updateUnitWeight();
+  renderTotals();
+  renderHistory();
+
+  fields.diameter.addEventListener('change', updateUnitWeight);
+  fields.floor.addEventListener('change', () => {
+    renderTotals();
+    renderHistory();
+  });
+
+  fields.submitButton.addEventListener('click', calculateAndSave);
+
+  fields.cancelEdit.addEventListener('click', () => {
+    clearEditState();
+    resetForm();
+  });
+
+  window.renderRebarCalculator = renderRebarCalculator;
+  window.resetRebarCalculatorData = resetRebarCalculatorData;
+  window[INITIALIZED_FLAG] = true;
+})();
+
   </script>
 </body>
 </html>
