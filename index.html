@@ -8781,7 +8781,8 @@ function resetSystemData() {
     'insaTakip_cariList',
     'insaTakip_theme',
     'insaTakip_planningMaterials',
-    'insaTakip_planningMainBudget'
+    'insaTakip_planningMainBudget',
+    'insaTakip_concreteCalculations'
   ];
   let memoryBackup = null;
   const storageBackup = {};
@@ -8833,6 +8834,7 @@ function resetSystemData() {
     // saveData() planlama anahtarlarını yazmadığı için ayrıca temizleniyor
     localStorage.removeItem('insaTakip_planningMaterials');
     localStorage.removeItem('insaTakip_planningMainBudget');
+    localStorage.removeItem('insaTakip_concreteCalculations');
 
     if (saveData() !== true) {
       throw new Error('RESET_SAVE_FAILED');
@@ -8921,6 +8923,13 @@ function resetSystemData() {
 
   reloadModuleDataFromStorage();
 
+try {
+  if (typeof window.resetConcreteCalculatorData === 'function') {
+    window.resetConcreteCalculatorData();
+  }
+} catch (calcResetErr) {
+  console.error('Beton hesaplama kayıtları temizlenemedi:', calcResetErr);
+}
   // Başarılı: veri kaydedildi, arayüz hatası rollback gerektirmez
   try {
     renderAll();
@@ -14077,6 +14086,18 @@ window.renderWorkProgramTasks();
 
       title.append(element, concreteClass);
       card.appendChild(title);
+      const formatDimension = value => Number(value).toLocaleString('tr-TR', {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3
+});
+
+addHistoryValue(card, 'Adet', String(calculation.count));
+
+addHistoryValue(
+  card,
+  'Ölçüler',
+  `${formatDimension(calculation.length)} × ${formatDimension(calculation.width)} × ${formatDimension(calculation.height)} m`
+);
 
       addHistoryValue(
         card,
@@ -14099,7 +14120,17 @@ window.renderWorkProgramTasks();
       fields.historyList.appendChild(card);
     });
   }
+window.resetConcreteCalculatorData = function () {
+  calculations = [];
+  storageError = null;
 
+  fields.netVolume.textContent = '0,000 m³';
+  fields.wasteVolume.textContent = '0,000 m³';
+  fields.totalVolume.textContent = '0,000 m³';
+
+  renderHistory();
+};
+  
   function saveCalculation(record) {
     if (storageError) {
       throw new Error(
