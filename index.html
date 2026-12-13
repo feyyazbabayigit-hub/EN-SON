@@ -571,6 +571,20 @@
       </div>
       <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
     </div>
+    
+        <!-- Hesaplama Araçları Kartı -->
+    <div onclick="window.switchTab('calc-tools')" class="theme-card p-4 rounded-2xl border border-[var(--border-color)] hover:border-[var(--accent)] transition-all cursor-pointer flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+          <i class="fa-solid fa-calculator"></i>
+        </div>
+        <div>
+          <h4 class="font-bold text-sm sm:text-base text-[var(--text-main)]">Hesaplama Araçları</h4>
+          <p class="text-xs text-[var(--text-muted)]">Beton ve yapı hesaplama araçları</p>
+        </div>
+      </div>
+      <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+    </div>
 
     <!-- Şantiye Ajandası Kartı -->
     <div onclick="window.switchTab('agenda')" class="theme-card p-4 rounded-2xl border border-[var(--border-color)] hover:border-[var(--accent)] transition-all cursor-pointer flex items-center justify-between">
@@ -3707,8 +3721,9 @@ const titles = {
     'planning-materials': 'Malzeme Planlaması',
     'budget-simulation': 'Bütçe Simülasyonu',
     'analytics': 'Grafik ve Analiz',
-'agenda': 'Şantiye Ajandası',
-'construction-progress': 'İnşaat İlerlemesi'
+    'agenda': 'Şantiye Ajandası',
+    'construction-progress': 'İnşaat İlerlemesi',
+    'calc-tools': 'Hesaplama Araçları'
 };
 
   const titleEl = document.getElementById('page-title');
@@ -3747,6 +3762,10 @@ if (tabName === 'home') {
 } else if (tabName === 'construction-progress') {
   if (typeof window.renderConstructionProgress === 'function') {
     window.renderConstructionProgress();
+  }
+} else if (tabName === 'calc-tools') {
+  if (typeof window.renderCalcTools === 'function') {
+    window.renderCalcTools();
   }
 }
 }
@@ -8011,11 +8030,16 @@ const MODULE_BACKUP_KEYS = [
   'insaTakip_constructionProgress',
   'insaTakip_agendaEntries',
   'insaTakip_workProgramTasks'
+  'insaTakip_calcToolsRecords'
 ];
 
 
 function isValidModuleBackupValue(key, rawValue) {
   if (typeof rawValue !== 'string') return false;
+  if (key === 'insaTakip_calcToolsRecords') {
+  return typeof window.calcToolsIsValidBackupString === 'function' &&
+    window.calcToolsIsValidBackupString(rawValue);
+}
 
   if (key === 'insaTakip_planningMainBudget') {
     const budgetValue = Number(rawValue);
@@ -8163,6 +8187,13 @@ function reloadModuleDataFromStorage() {
       'Bazı modüller yedekten yüklenemedi: ' +
       moduleErrors.map(item => item.name).join(', ')
     );
+    
+    runModuleRefresh('Hesaplama Araçları', () => {
+  if (typeof window.calcToolsReloadFromStorage !== 'function') {
+    throw new Error('Hesaplama Araçları yükleme fonksiyonu bulunamadı.');
+  }
+  window.calcToolsReloadFromStorage();
+});
 
     error.moduleErrors = moduleErrors;
     throw error;
@@ -8744,7 +8775,15 @@ function resetSystemData() {
     }
   });
 
-  reloadModuleDataFromStorage();
+  
+const calcToolsResetOk =
+  typeof window.calcToolsMarkSystemResetCleared === 'function'
+    ? window.calcToolsMarkSystemResetCleared()
+    : false;
+
+reloadModuleDataFromStorage();
+
+  
 
   // Başarılı: veri kaydedildi, arayüz hatası rollback gerektirmez
   try {
@@ -8754,10 +8793,16 @@ function resetSystemData() {
     console.error('Sıfırlama sonrası arayüz çizim hatası:', renderErr);
     showToast('Uyarı: Veriler sıfırlandı ancak arayüz çizilirken hata oluştu. Sayfayı yenileyin.', 'error');
     return;
+   }
+  if (calcToolsResetOk) {
+    showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
+  } else {
+    showToast(
+      'Ana sistem sıfırlandı ancak Hesaplama Araçları kayıtları temizlenemedi. Güvenlik nedeniyle modül kilitli bırakıldı.',
+      'error'
+    );
   }
-  showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
 }
-
       function saveData() {
       const entries = [
         ['insaTakip_materials', JSON.stringify(materials)],
