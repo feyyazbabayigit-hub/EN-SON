@@ -14032,6 +14032,19 @@ window.renderWorkProgramTasks();
   totalVolume.textContent = `${formatVolume(result.totalVolume)} m³`;
 }
 
+function renderCalculationTotals() {
+  const totals = calculations.reduce(
+    (sum, calculation) => ({
+      netVolume: sum.netVolume + calculation.netVolume,
+      wasteVolume: sum.wasteVolume + calculation.wasteVolume,
+      totalVolume: sum.totalVolume + calculation.totalVolume
+    }),
+    { netVolume: 0, wasteVolume: 0, totalVolume: 0 }
+  );
+
+  setResultValues(totals);
+}
+
   function addHistoryValue(container, label, value, valueClass) {
     const row = document.createElement('div');
     row.className = 'flex items-center justify-between gap-3 text-xs';
@@ -14132,10 +14145,7 @@ window.resetConcreteCalculatorData = function () {
   calculations = [];
   storageError = null;
 
-  fields.netVolume.textContent = '0,000 m³';
-  fields.wasteVolume.textContent = '0,000 m³';
-  fields.totalVolume.textContent = '0,000 m³';
-
+  renderCalculationTotals();
   renderHistory();
 };
   
@@ -14215,8 +14225,8 @@ const record = {
   totalVolume: rawTotalVolume
 };
 
-      setResultValues(record);
       saveCalculation(record);
+      renderCalculationTotals();
       renderHistory();
     } catch (error) {
       console.error('Beton hesabı tamamlanamadı:', error);
@@ -14225,6 +14235,7 @@ const record = {
   }
 
   loadCalculations();
+  renderCalculationTotals();
 
   calculateButton.addEventListener('click', calculateAndSave);
   fields.floor.addEventListener('change', renderHistory);
