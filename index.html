@@ -13839,6 +13839,361 @@ window.handleWorkProgramSubmit = function (event) {
 // EKRAN İLK AÇILDIĞINDA GÖREVLERİ GÖSTER
 window.renderWorkProgramTasks();
 
+// ==========================================
+// BETON HESABI — BAĞIMSIZ MODÜL
+// ==========================================
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'insaTakip_concreteCalculations';
+  const INITIALIZED_FLAG = '__santiyeProConcreteCalculatorInitialized';
+
+  if (window[INITIALIZED_FLAG]) return;
+
+  const $ = id => document.getElementById(id);
+  const fields = {
+    element: $('concreteElement'),
+    floor: $('concreteFloor'),
+    concreteClass: $('concreteClass'),
+    wasteRate: $('concreteWasteRate'),
+    count: $('concreteCount'),
+    length: $('concreteLength'),
+    width: $('concreteWidth'),
+    height: $('concreteHeight'),
+    netVolume: $('concreteNetVolume'),
+    wasteVolume: $('concreteWasteVolume'),
+    totalVolume: $('concreteTotalVolume'),
+    historyCount: $('concreteHistoryCount'),
+    historyList: $('concreteHistoryList'),
+    historyEmpty: $('concreteHistoryEmpty')
+  };
+
+  const requiredFields = Object.values(fields);
+  if (requiredFields.some(field => !field)) {
+    console.error('Beton Hesabı başlatılamadı: Gerekli HTML alanları bulunamadı.');
+    return;
+  }
+
+  const formCard = fields.element.closest('.theme-card');
+  const calculateButton = formCard
+    ? formCard.querySelector('button[type="button"]')
+    : null;
+
+  if (!calculateButton) {
+    console.error('Beton Hesabı başlatılamadı: Hesapla butonu bulunamadı.');
+    return;
+  }
+
+  const validFloors = new Set(
+    Array.from(fields.floor.options, option => option.value)
+  );
+  const validElements = new Set(
+    Array.from(fields.element.options, option => option.value)
+  );
+  const validConcreteClasses = new Set(
+    Array.from(fields.concreteClass.options, option => option.value)
+  );
+
+  let calculations = [];
+  let storageError = null;
+
+  function notify(message, type) {
+    if (typeof window.showToast === 'function') {
+      window.showToast(message, type || 'error');
+    } else {
+      console.error(message);
+    }
+  }
+
+  function isValidRecord(record) {
+  return Boolean(
+    record &&
+    typeof record === 'object' &&
+    !Array.isArray(record) &&
+    typeof record.id === 'string' &&
+    record.id &&
+    typeof record.timestamp === 'string' &&
+    Number.isFinite(Date.parse(record.timestamp)) &&
+    validFloors.has(record.floor) &&
+    validElements.has(record.element) &&
+    validConcreteClasses.has(record.concreteClass) &&
+    Number.isInteger(record.count) &&
+    record.count >= 1 &&
+    Number.isFinite(record.length) &&
+    record.length > 0 &&
+    Number.isFinite(record.width) &&
+    record.width > 0 &&
+    Number.isFinite(record.height) &&
+    record.height > 0 &&
+    Number.isFinite(record.wasteRate) &&
+    record.wasteRate >= 0 &&
+    ['netVolume', 'wasteVolume', 'totalVolume'].every(key =>
+      typeof record[key] === 'number' &&
+      Number.isFinite(record[key]) &&
+      record[key] >= 0
+    )
+  );
+}
+
+  function loadCalculations() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+
+      if (raw === null) {
+        calculations = [];
+        storageError = null;
+        return;
+      }
+
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || !parsed.every(isValidRecord)) {
+        throw new Error('Kayıt verisi beklenen formatta değil.');
+      }
+
+      calculations = parsed;
+      storageError = null;
+    } catch (error) {
+      calculations = [];
+      storageError = 'Kayıtlar okunamadı; mevcut veri korunuyor.';
+      console.error('Beton hesaplama kayıtları yüklenemedi:', error);
+      notify(storageError, 'error');
+    }
+  }
+
+  function formatVolume(value) {
+    return Number(value).toLocaleString('tr-TR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  }
+
+  function parseTurkishNumber(rawValue, label) {
+    const value = String(rawValue ?? '').trim().replace(/\s/g, '');
+
+    if (!value) {
+      throw new Error(`${label} alanı boş bırakılamaz.`);
+    }
+
+    let normalized;
+
+    if (value.includes(',')) {
+      const turkishNumberPattern =
+        /^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/;
+
+      if (!turkishNumberPattern.test(value)) {
+        throw new Error(`${label} için geçerli bir sayı girin.`);
+      }
+
+      normalized = value.replace(/\./g, '').replace(',', '.');
+    } else {
+      if (!/^\d+(?:\.\d+)?$/.test(value)) {
+        throw new Error(`${label} için geçerli bir sayı girin.`);
+      }
+
+      normalized = value;
+    }
+
+    const number = Number(normalized);
+    if (!Number.isFinite(number)) {
+      throw new Error(`${label} için geçerli bir sayı girin.`);
+    }
+
+    return number;
+  }
+
+  function createId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
+    }
+
+    return `concrete_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+  }
+
+  function setResultValues(result) {
+    fields.netVolume.textContent = `${formatVolume(result.netVolume)} m³`;
+    fields.wasteVolume.textContent = `${formatVolume(result.wasteVolume)} m³`;
+    fields.totalVolume.textContent = `${formatVolume(result.totalVolume)} m³`;
+  }
+
+  function addHistoryValue(container, label, value, valueClass) {
+    const row = document.createElement('div');
+    row.className = 'flex items-center justify-between gap-3 text-xs';
+
+    const labelElement = document.createElement('span');
+    labelElement.className = 'text-[var(--text-muted)]';
+    labelElement.textContent = label;
+
+    const valueElement = document.createElement('strong');
+    valueElement.className = valueClass || 'font-semibold text-[var(--text-main)]';
+    valueElement.textContent = value;
+
+    row.append(labelElement, valueElement);
+    container.appendChild(row);
+  }
+
+  function renderHistory() {
+    const floor = fields.floor.value;
+    const floorCalculations = calculations.filter(
+      calculation => calculation.floor === floor
+    );
+
+    fields.historyCount.textContent = `${floorCalculations.length} Kayıt`;
+
+    fields.historyList
+      .querySelectorAll('[data-concrete-history-record]')
+      .forEach(card => card.remove());
+
+    fields.historyEmpty.classList.toggle(
+      'hidden',
+      floorCalculations.length > 0
+    );
+
+    if (floorCalculations.length === 0) {
+      fields.historyEmpty.textContent = storageError
+        ? storageError
+        : 'Bu katta henüz hesaplama kaydı yok.';
+      return;
+    }
+
+    fields.historyEmpty.textContent = 'Bu katta henüz hesaplama kaydı yok.';
+
+    [...floorCalculations].reverse().forEach(calculation => {
+      const card = document.createElement('div');
+      card.dataset.concreteHistoryRecord = 'true';
+      card.className =
+        'rounded-xl border border-[var(--border-color)] bg-[var(--bg-main)] p-3 space-y-2';
+
+      const title = document.createElement('div');
+      title.className = 'flex items-start justify-between gap-2';
+
+      const element = document.createElement('strong');
+      element.className = 'text-sm font-bold text-[var(--text-main)]';
+      element.textContent = calculation.element;
+
+      const concreteClass = document.createElement('span');
+      concreteClass.className =
+        'shrink-0 rounded-lg border border-[var(--accent)]/20 bg-[var(--accent)]/10 px-2 py-1 text-[10px] font-bold text-[var(--accent)]';
+      concreteClass.textContent = calculation.concreteClass;
+
+      title.append(element, concreteClass);
+      card.appendChild(title);
+
+      addHistoryValue(
+        card,
+        'Net hacim',
+        `${formatVolume(calculation.netVolume)} m³`
+      );
+      addHistoryValue(
+        card,
+        'Fire',
+        `${formatVolume(calculation.wasteVolume)} m³`,
+        'font-semibold text-amber-500'
+      );
+      addHistoryValue(
+        card,
+        'Toplam hacim',
+        `${formatVolume(calculation.totalVolume)} m³`,
+        'font-bold text-[var(--accent)]'
+      );
+
+      fields.historyList.appendChild(card);
+    });
+  }
+
+  function saveCalculation(record) {
+    if (storageError) {
+      throw new Error(
+        'Önceki kayıtlar okunamadığı için yeni kayıt güvenle kaydedilemedi.'
+      );
+    }
+
+    const nextCalculations = [...calculations, record];
+    const serialized = JSON.stringify(nextCalculations);
+
+    localStorage.setItem(STORAGE_KEY, serialized);
+
+    if (localStorage.getItem(STORAGE_KEY) !== serialized) {
+      throw new Error('Kayıt depolama doğrulaması başarısız oldu.');
+    }
+
+    calculations = nextCalculations;
+  }
+
+  function calculateAndSave() {
+    try {
+      if (
+        !validElements.has(fields.element.value) ||
+        !validFloors.has(fields.floor.value) ||
+        !validConcreteClasses.has(fields.concreteClass.value)
+      ) {
+        throw new Error('Beton elemanı, kat ve beton sınıfı seçimini kontrol edin.');
+      }
+
+      const wasteRate = parseTurkishNumber(
+        fields.wasteRate.value,
+        'Fire oranı'
+      );
+      const count = parseTurkishNumber(fields.count.value, 'Adet');
+      const length = parseTurkishNumber(fields.length.value, 'Uzunluk');
+      const width = parseTurkishNumber(fields.width.value, 'Genişlik');
+      const height = parseTurkishNumber(fields.height.value, 'Yükseklik / kalınlık');
+
+      if (!Number.isInteger(count) || count < 1) {
+        throw new Error('Adet, 1 veya daha büyük bir tam sayı olmalıdır.');
+      }
+
+      if (wasteRate < 0 || length <= 0 || width <= 0 || height <= 0) {
+        throw new Error(
+          'Fire oranı negatif olamaz; ölçüler sıfırdan büyük olmalıdır.'
+        );
+      }
+
+      const rawNetVolume = count * length * width * height;
+      const rawWasteVolume = rawNetVolume * (wasteRate / 100);
+      const rawTotalVolume = rawNetVolume + rawWasteVolume;
+
+      if (
+        !Number.isFinite(rawNetVolume) ||
+        !Number.isFinite(rawWasteVolume) ||
+        !Number.isFinite(rawTotalVolume)
+      ) {
+        throw new Error('Hesaplanan hacim geçerli sayı sınırlarını aşıyor.');
+      }
+
+const record = {
+  id: createId(),
+  timestamp: new Date().toISOString(),
+  element: fields.element.value,
+  floor: fields.floor.value,
+  concreteClass: fields.concreteClass.value,
+  count,
+  length,
+  width,
+  height,
+  wasteRate,
+  netVolume: rawNetVolume,
+  wasteVolume: rawWasteVolume,
+  totalVolume: rawTotalVolume
+};
+
+      setResultValues(record);
+      saveCalculation(record);
+      renderHistory();
+    } catch (error) {
+      console.error('Beton hesabı tamamlanamadı:', error);
+      notify(error.message || 'Beton hesabı kaydedilemedi.', 'error');
+    }
+  }
+
+  loadCalculations();
+
+  calculateButton.addEventListener('click', calculateAndSave);
+  fields.floor.addEventListener('change', renderHistory);
+
+  window[INITIALIZED_FLAG] = true;
+  renderHistory();
+})();
+
   </script>
 </body>
 </html>
