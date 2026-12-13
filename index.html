@@ -679,6 +679,21 @@
       </div>
       <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
     </div>
+    
+        <!-- DEMİR HESABI KARTI -->
+    <div onclick="window.switchTab('rebar-calculator')"
+         class="theme-card p-4 rounded-2xl border border-[var(--border-color)] hover:border-[var(--accent)] transition-all cursor-pointer flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+          <i class="fa-solid fa-grip-lines"></i>
+        </div>
+        <div>
+          <h3 class="font-bold text-sm sm:text-base text-[var(--text-main)]">Demir Hesabı</h3>
+          <p class="text-xs text-[var(--text-muted)]">Donatı ağırlığını ve sipariş miktarını hesaplayın</p>
+        </div>
+      </div>
+      <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+    </div>
 
     <!-- Gelecekteki hesaplama aracı kartlarını bu alana ekleyin. -->
   </div>
@@ -806,6 +821,165 @@
 </div>
 </div>
 
+<!-- 🧮 : DEMİR HESABI -->
+
+<div id="tab-rebar-calculator" class="tab-content hidden space-y-5 max-w-lg">
+
+  <!-- Başlık -->
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-9 h-9 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-base shrink-0">
+        <i class="fa-solid fa-grip-lines"></i>
+      </div>
+      <h2 class="text-lg sm:text-xl font-bold text-[var(--text-main)] tracking-tight">Demir Hesabı</h2>
+    </div>
+    <button type="button" onclick="window.switchTab('calculators')"
+      class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/20 flex items-center gap-1.5 shrink-0">
+      <i class="fa-solid fa-arrow-left"></i> Geri
+    </button>
+  </div>
+
+  <!-- Giriş alanları -->
+  <div class="theme-card rounded-2xl p-4 sm:p-5 border border-[var(--border-color)] space-y-4">
+
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label for="rebarFloor" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Kat</label>
+        <select id="rebarFloor" class="w-full px-3 py-2.5 rounded-xl text-sm">
+          <option value="Temel">Temel</option>
+          <option value="Bodrum Kat">Bodrum Kat</option>
+          <option value="Zemin Kat">Zemin Kat</option>
+          <option value="Normal Kat">Normal Kat</option>
+          <option value="Çatı Katı">Çatı Katı</option>
+        </select>
+      </div>
+      <div>
+        <label for="rebarElement" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Donatı Elemanı</label>
+        <select id="rebarElement" class="w-full px-3 py-2.5 rounded-xl text-sm">
+          <option value="Kolon">Kolon</option>
+          <option value="Kiriş">Kiriş</option>
+          <option value="Temel">Temel</option>
+          <option value="Döşeme">Döşeme</option>
+          <option value="Perde">Perde</option>
+          <option value="Merdiven">Merdiven</option>
+          <option value="Diğer">Diğer / Özel Kalem</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label for="rebarDiameter" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Demir Çapı</label>
+        <select id="rebarDiameter" class="w-full px-3 py-2.5 rounded-xl text-sm">
+          <option value="8">Ø8</option>
+          <option value="10">Ø10</option>
+          <option value="12" selected>Ø12</option>
+          <option value="14">Ø14</option>
+          <option value="16">Ø16</option>
+          <option value="18">Ø18</option>
+          <option value="20">Ø20</option>
+          <option value="22">Ø22</option>
+          <option value="24">Ø24</option>
+          <option value="26">Ø26</option>
+          <option value="28">Ø28</option>
+          <option value="32">Ø32</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Teorik Birim Ağırlık</label>
+        <div id="rebarUnitWeight" class="px-3 py-2.5 rounded-xl text-sm border border-[var(--border-color)] text-[var(--accent)] font-bold">
+          0,889 kg/m
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label for="rebarCount" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Adet</label>
+        <input id="rebarCount" type="number" min="1" step="1" placeholder="Örn. 20"
+          class="w-full px-3 py-2.5 rounded-xl text-sm">
+      </div>
+      <div>
+        <label for="rebarLength" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Tek Parça Uzunluğu (m)</label>
+        <input id="rebarLength" type="text" inputmode="decimal" placeholder="Örn. 6,50"
+          class="w-full px-3 py-2.5 rounded-xl text-sm">
+      </div>
+    </div>
+
+    <div>
+      <label for="rebarWasteRate" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Fire Oranı (%)</label>
+      <input id="rebarWasteRate" type="text" inputmode="decimal" value="0"
+        class="w-full px-3 py-2.5 rounded-xl text-sm">
+    </div>
+
+    <button id="rebarSubmitButton" type="button"
+      class="w-full py-3 bg-[var(--accent)] hover:opacity-90 text-white font-bold rounded-xl text-sm shadow-md">
+      Hesapla ve Kaydet
+    </button>
+
+    <button id="rebarCancelEdit" type="button" hidden
+      class="w-full py-2.5 rounded-xl text-sm font-bold border border-[var(--border-color)] text-[var(--text-muted)]">
+      Düzenlemeyi İptal Et
+    </button>
+  </div>
+
+  <!-- Kat toplamları -->
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
+    <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Seçili Kat Toplamı</h3>
+    <div class="flex justify-between text-sm">
+      <span class="text-[var(--text-muted)]">Net demir</span>
+      <strong id="rebarFloorNet">0,00 kg</strong>
+    </div>
+    <div class="flex justify-between text-sm">
+      <span class="text-[var(--text-muted)]">Fire</span>
+      <strong id="rebarFloorWaste" class="text-amber-500">0,00 kg</strong>
+    </div>
+    <div class="flex justify-between pt-3 border-t border-[var(--border-color)] text-sm">
+      <span class="font-bold">Toplam</span>
+      <strong id="rebarFloorTotal" class="text-base font-black text-[var(--accent)]">0,00 kg</strong>
+    </div>
+  </div>
+
+  <!-- Proje toplamları -->
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
+    <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Proje Genel Toplamı</h3>
+    <div class="flex justify-between text-sm">
+      <span class="text-[var(--text-muted)]">Net demir</span>
+      <strong id="rebarProjectNet">0,00 kg</strong>
+    </div>
+    <div class="flex justify-between text-sm">
+      <span class="text-[var(--text-muted)]">Fire</span>
+      <strong id="rebarProjectWaste" class="text-amber-500">0,00 kg</strong>
+    </div>
+    <div class="flex justify-between pt-3 border-t border-[var(--border-color)] text-sm">
+      <span class="font-bold">Toplam demir</span>
+      <strong id="rebarProjectTotal" class="text-base font-black text-[var(--accent)]">0,00 kg</strong>
+    </div>
+  </div>
+
+  <!-- Çap bazında sipariş özeti -->
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
+    <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Çap Bazında Sipariş Özeti</h3>
+    <div id="rebarDiameterSummary" class="space-y-2">
+      <p class="text-xs text-[var(--text-muted)] text-center py-3">Henüz kayıt bulunmuyor.</p>
+    </div>
+  </div>
+
+  <!-- Kayıtlı hesaplamalar -->
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
+    <div class="flex items-center justify-between gap-2">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Kayıtlı Hesaplamalar</h3>
+      <span id="rebarHistoryCount"
+        class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/20">
+        0 Kayıt
+      </span>
+    </div>
+    <div id="rebarHistoryList" class="space-y-2">
+      <p class="text-xs text-[var(--text-muted)] italic text-center py-3">Bu katta henüz hesaplama kaydı yok.</p>
+    </div>
+  </div>
+
+</div>
 
        <!-- 📊 SEKMESİ: GRAFİK VE ANALİZ -->
 <div id="tab-analytics" class="tab-content hidden space-y-4 max-w-lg">
@@ -3874,6 +4048,7 @@ const titles = {
     'menu': 'Uygulama Menüsü',
     'calculators': 'Hesaplama Araçları',
     'concrete-calculator': 'Beton Hesabı',
+    'rebar-calculator': 'Demir Hesabı',
     'cari': 'Cari Hesap Yönetimi',
     'categories': 'Kategori & Kalem Kütüphanesi',
     'budget': 'Bütçe & Finans Kontrolü',
@@ -3919,6 +4094,12 @@ if (tabName === 'home') {
   if (typeof renderAnalyticsCategoryChart === 'function') {
     renderAnalyticsCategoryChart();
   }
+  
+  } else if (tabName === 'rebar-calculator') {
+  if (typeof window.renderRebarCalculator === 'function') {
+    window.renderRebarCalculator();
+  }
+  
 } else if (tabName === 'construction-progress') {
   if (typeof window.renderConstructionProgress === 'function') {
     window.renderConstructionProgress();
