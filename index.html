@@ -13902,7 +13902,14 @@ window.renderWorkProgramTasks();
   const validConcreteClasses = new Set(
     Array.from(fields.concreteClass.options, option => option.value)
   );
-
+  const dimensionPlaceholders = {
+    'Kolon':    { length: '0.30', width: '0.50', height: '3.00' },
+    'Kiriş':    { length: '5.00', width: '0.30', height: '0.50' },
+    'Temel':    { length: '10.00', width: '8.00', height: '0.50' },
+    'Döşeme':   { length: '10.00', width: '8.00', height: '0.15' },
+    'Perde':    { length: '5.00', width: '0.25', height: '3.00' },
+    'Merdiven': { length: '3.00', width: '1.20', height: '0.15' }
+  };
   let calculations = [];
   let storageError = null;
 
@@ -13967,6 +13974,15 @@ window.renderWorkProgramTasks();
       console.error('Beton hesaplama kayıtları yüklenemedi:', error);
       notify(storageError, 'error');
     }
+  }
+  
+    function updateDimensionPlaceholders() {
+    const dimensions = dimensionPlaceholders[fields.element.value];
+    if (!dimensions) return;
+
+    fields.length.placeholder = dimensions.length;
+    fields.width.placeholder = dimensions.width;
+    fields.height.placeholder = dimensions.height;
   }
 
   function formatVolume(value) {
@@ -14236,8 +14252,10 @@ const record = {
 
   loadCalculations();
   renderCalculationTotals();
+  updateDimensionPlaceholders();
 
   calculateButton.addEventListener('click', calculateAndSave);
+  fields.element.addEventListener('change', updateDimensionPlaceholders);
   fields.floor.addEventListener('change', renderHistory);
 
   window[INITIALIZED_FLAG] = true;
