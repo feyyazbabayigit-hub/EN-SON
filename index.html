@@ -686,7 +686,7 @@
 
       <!-- 🧮 ALT SEKMESİ: BETON HESABI -->
       
-<div id="tab-concrete-calculator" class="tab-content hidden space-y-5 max-w-lg">
+  <div id="tab-concrete-calculator" class="tab-content hidden space-y-5 max-w-lg">
   <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] flex items-center justify-between gap-3">
     <div class="flex items-center gap-2.5 min-w-0">
       <div class="w-9 h-9 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-base shrink-0">
@@ -700,38 +700,45 @@
   </div>
 
   <div class="theme-card rounded-2xl p-4 sm:p-5 border border-[var(--border-color)] space-y-4">
-    <div>
-      <label for="concreteElement" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Beton Elemanı</label>
-      <select id="concreteElement" class="w-full px-3 py-2.5 rounded-xl text-sm">
-        <option value="Kolon">Kolon</option>
-        <option value="Kiriş">Kiriş</option>
-        <option value="Temel">Temel</option>
-        <option value="Döşeme">Döşeme</option>
-        <option value="Perde">Perde</option>
-        <option value="Merdiven">Merdiven</option>
-      </select>
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label for="concreteElement" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Beton Elemanı</label>
+        <select id="concreteElement" class="w-full px-3 py-2.5 rounded-xl text-sm">
+          <option value="Kolon">Kolon</option>
+          <option value="Kiriş">Kiriş</option>
+          <option value="Temel">Temel</option>
+          <option value="Döşeme">Döşeme</option>
+          <option value="Perde">Perde</option>
+          <option value="Merdiven">Merdiven</option>
+        </select>
+      </div>
+      <div>
+        <label for="concreteFloor" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Kat</label>
+        <select id="concreteFloor" class="w-full px-3 py-2.5 rounded-xl text-sm">
+          <option value="Temel">Temel</option>
+          <option value="Bodrum Kat">Bodrum Kat</option>
+          <option value="Zemin Kat">Zemin Kat</option>
+          <option value="Normal Kat">Normal Kat</option>
+          <option value="Çatı Katı">Çatı Katı</option>
+        </select>
+      </div>
     </div>
 
-    <div>
-      <label for="concreteFloor" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Kat</label>
-      <select id="concreteFloor" class="w-full px-3 py-2.5 rounded-xl text-sm">
-        <option value="Temel">Temel</option>
-        <option value="Bodrum Kat">Bodrum Kat</option>
-        <option value="Zemin Kat">Zemin Kat</option>
-        <option value="Normal Kat">Normal Kat</option>
-        <option value="Çatı Katı">Çatı Katı</option>
-      </select>
-    </div>
-
-    <div>
-      <label for="concreteClass" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Beton Sınıfı</label>
-      <select id="concreteClass" class="w-full px-3 py-2.5 rounded-xl text-sm">
-        <option value="C20/25">C20/25</option>
-        <option value="C25/30">C25/30</option>
-        <option value="C30/37">C30/37</option>
-        <option value="C35/45">C35/45</option>
-        <option value="C40/50">C40/50</option>
-      </select>
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label for="concreteClass" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Beton Sınıfı</label>
+        <select id="concreteClass" class="w-full px-3 py-2.5 rounded-xl text-sm">
+          <option value="C20/25">C20/25</option>
+          <option value="C25/30">C25/30</option>
+          <option value="C30/37">C30/37</option>
+          <option value="C35/45">C35/45</option>
+          <option value="C40/50">C40/50</option>
+        </select>
+      </div>
+      <div>
+        <label for="concreteWasteRate" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Fire Oranı (%)</label>
+        <input id="concreteWasteRate" type="number" min="0" step="any" value="0" class="w-full px-3 py-2.5 rounded-xl text-sm">
+      </div>
     </div>
 
     <div class="grid grid-cols-2 gap-3">
@@ -743,6 +750,9 @@
         <label for="concreteLength" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Uzunluk (m)</label>
         <input id="concreteLength" type="number" min="0" step="any" placeholder="0" class="w-full px-3 py-2.5 rounded-xl text-sm">
       </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
       <div>
         <label for="concreteWidth" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Genişlik (m)</label>
         <input id="concreteWidth" type="number" min="0" step="any" placeholder="0" class="w-full px-3 py-2.5 rounded-xl text-sm">
@@ -751,11 +761,6 @@
         <label for="concreteHeight" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Yükseklik / Kalınlık (m)</label>
         <input id="concreteHeight" type="number" min="0" step="any" placeholder="0" class="w-full px-3 py-2.5 rounded-xl text-sm">
       </div>
-    </div>
-
-    <div>
-      <label for="concreteWasteRate" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Fire Oranı (%)</label>
-      <input id="concreteWasteRate" type="number" min="0" step="any" value="0" class="w-full px-3 py-2.5 rounded-xl text-sm">
     </div>
 
     <button type="button" class="w-full py-3 bg-[var(--accent)] hover:opacity-90 text-white font-bold rounded-xl text-sm shadow-md">
