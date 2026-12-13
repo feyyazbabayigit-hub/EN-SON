@@ -501,173 +501,7 @@
           <!-- Liste Taşıyıcısı -->
           <div id="purchasedListContainer" class="space-y-3"></div>
         </div>
-<!-- 📐 SEKMESİ: HESAPLAMA ARAÇLARI -->
-<section id="tab-calc-tools" class="tab-content hidden space-y-4 pb-24">
 
-  <div class="flex items-center justify-between theme-card p-4 rounded-2xl border border-[var(--border-color)]">
-    <div>
-      <h2 class="text-xl font-bold text-[var(--text-main)] flex items-center gap-2">
-        <i class="fa-solid fa-calculator text-[var(--accent)]"></i>
-        Hesaplama Araçları
-      </h2>
-      <p class="text-xs text-[var(--text-muted)] mt-0.5">
-        Şantiye için pratik hesaplama araçları
-      </p>
-    </div>
-    <button type="button" onclick="window.switchTab('menu')" class="text-sm text-[var(--accent)]">
-      <i class="fa-solid fa-arrow-left"></i> Menü
-    </button>
-  </div>
-
-<!-- HESAPLAMA ARAÇLARI ANA EKRANI -->
-<div id="calcToolsHomeView" class="space-y-3">
-
-  <div class="theme-card p-4 rounded-2xl border border-[var(--border-color)]">
-    <h3 class="font-bold text-base text-[var(--text-main)]">
-      Hesaplama Modülleri
-    </h3>
-    <p class="text-xs text-[var(--text-muted)] mt-1">
-      İhtiyacın olan yapı hesabını seç.
-    </p>
-  </div>
-
-  <div class="grid grid-cols-1 gap-3">
-
-    <!-- 01 Beton Hesabı -->
-    <button type="button" onclick="window.openCalcTool('concrete')"
-      class="theme-card p-4 rounded-2xl border border-[var(--border-color)] flex items-center justify-between text-left">
-      <div class="flex items-center gap-3">
-        <div class="w-11 h-11 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center">
-          <i class="fa-solid fa-cubes-stacked text-lg"></i>
-        </div>
-        <div>
-          <h4 class="font-bold text-sm text-[var(--text-main)]">Beton Hesabı</h4>
-          <p class="text-xs text-[var(--text-muted)]">Kolon, kiriş, temel ve döşeme</p>
-        </div>
-      </div>
-      <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
-    </button>
-
-    <!-- Diğer 10 hesaplama kartı sonraki adımda eklenecek -->
-
-  </div>
-</div>
-
-<!-- HESAPLAMA ALT EKRANLARI -->
-<div id="calcToolsDetailView" class="hidden space-y-4">
-  <button type="button" onclick="window.closeCalcTool()"
-    class="text-sm text-[var(--accent)] font-semibold">
-    <i class="fa-solid fa-arrow-left mr-1"></i> Hesaplama Araçlarına Dön
-  </button>
-  
-    <!-- BETON HESABI -->
-<div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] space-y-4">
-
-  <div>
-    <h3 class="font-bold text-base text-[var(--text-main)]">
-      <i class="fa-solid fa-cubes-stacked text-[var(--accent)] mr-2"></i>
-      Beton Hacmi Hesabı
-    </h3>
-    <p class="text-xs text-[var(--text-muted)] mt-1">
-      Adet ve ölçülere göre gerekli beton miktarını hesaplar.
-    </p>
-  </div>
-
-  <div class="space-y-3">
-
-    <div>
-      <label class="text-xs font-semibold text-[var(--text-muted)]">Eleman adı</label>
-      <input id="calcToolsElemNameInput" type="text" maxlength="120"
-        placeholder="Örn. Kolon, kiriş, temel"
-        class="w-full mt-1 p-3 rounded-xl border bg-transparent text-sm">
-    </div>
-
-    <div>
-      <label class="text-xs font-semibold text-[var(--text-muted)]">Eleman adedi</label>
-      <input id="calcToolsCountInput" type="number" min="1" max="100000" step="1"
-        value="1"
-        class="w-full mt-1 p-3 rounded-xl border bg-transparent text-sm">
-    </div>
-
-    <div class="grid grid-cols-2 gap-3">
-      <div>
-        <label class="text-xs font-semibold text-[var(--text-muted)]">Uzunluk (m)</label>
-        <input id="calcToolsLengthInput" type="text" inputmode="decimal"
-          placeholder="Örn. 5,50"
-          class="w-full mt-1 p-3 rounded-xl border bg-transparent text-sm">
-      </div>
-
-      <div>
-        <label class="text-xs font-semibold text-[var(--text-muted)]">Genişlik (m)</label>
-        <input id="calcToolsWidthInput" type="text" inputmode="decimal"
-          placeholder="Örn. 0,30"
-          class="w-full mt-1 p-3 rounded-xl border bg-transparent text-sm">
-      </div>
-
-      <div>
-        <label class="text-xs font-semibold text-[var(--text-muted)]">Yükseklik (m)</label>
-        <input id="calcToolsHeightInput" type="text" inputmode="decimal"
-          placeholder="Örn. 3,00"
-          class="w-full mt-1 p-3 rounded-xl border bg-transparent text-sm">
-      </div>
-
-      <div>
-        <label class="text-xs font-semibold text-[var(--text-muted)]">Fire oranı (%)</label>
-        <input id="calcToolsWastePctInput" type="number" min="0" max="200" step="0.1"
-          value="5"
-          class="w-full mt-1 p-3 rounded-xl border bg-transparent text-sm">
-      </div>
-    </div>
-
-  </div>
-
-  <button type="button" id="calcToolsCalculateBtn"
-    class="w-full p-3 rounded-xl bg-[var(--accent)] text-white font-bold">
-    <i class="fa-solid fa-calculator mr-2"></i> Hesapla
-  </button>
-
-  <div id="calcToolsResultPanel" class="hidden rounded-xl border border-[var(--border-color)] p-4 space-y-3">
-    <div class="flex justify-between text-sm">
-      <span class="text-[var(--text-muted)]">Net beton</span>
-      <strong id="calcToolsNetResult">0,000 m³</strong>
-    </div>
-    <div class="flex justify-between text-sm">
-      <span class="text-[var(--text-muted)]">Fire miktarı</span>
-      <strong id="calcToolsWasteResult">0,000 m³</strong>
-    </div>
-    <div class="border-t border-[var(--border-color)] pt-3 flex justify-between">
-      <strong class="text-[var(--text-main)]">Toplam beton ihtiyacı</strong>
-      <strong id="calcToolsTotalResult" class="text-lg text-[var(--accent)]">0,000 m³</strong>
-    </div>
-  </div>
-
-  <div class="flex gap-2">
-    <button type="button" id="calcToolsSaveBtn" disabled
-      class="flex-1 p-3 rounded-xl border border-[var(--border-color)] text-sm font-semibold opacity-50">
-      <i class="fa-solid fa-floppy-disk mr-1"></i> Kaydet
-    </button>
-    <button type="button" id="calcToolsClearBtn"
-      class="flex-1 p-3 rounded-xl border border-[var(--border-color)] text-sm font-semibold">
-      <i class="fa-solid fa-eraser mr-1"></i> Temizle
-    </button>
-  </div>
-
-</div>
-
-<!-- KAYITLI HESAPLAMALAR -->
-<div class="theme-card p-4 rounded-2xl border border-[var(--border-color)] space-y-3">
-  <div class="flex items-center justify-between">
-    <h3 class="font-bold text-sm text-[var(--text-main)]">Kayıtlı Hesaplamalar</h3>
-    <span id="calcToolsRecordsCount" class="text-xs text-[var(--text-muted)]">0 kayıt</span>
-  </div>
-  <div id="calcToolsRecordsList" class="space-y-3">
-    <p class="text-xs text-[var(--text-muted)] text-center py-4">
-      Henüz kayıtlı hesaplama yok.
-    </p>
-  </div>
-</div>
-</div>
-</section>
 
 <!-- 📂 SEKMESİ: UYGULAMA MENÜSÜ -->
 <div id="tab-menu" class="tab-content hidden space-y-4 max-w-lg">
@@ -733,20 +567,6 @@
         <div>
           <h4 class="font-bold text-sm sm:text-base text-[var(--text-main)]">İnşaat İlerlemesi</h4>
           <p class="text-xs text-[var(--text-muted)]">Kaba ve ince inşaat aşama takibi</p>
-        </div>
-      </div>
-      <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
-    </div>
-    
-        <!-- Hesaplama Araçları Kartı -->
-    <div onclick="window.switchTab('calc-tools')" class="theme-card p-4 rounded-2xl border border-[var(--border-color)] hover:border-[var(--accent)] transition-all cursor-pointer flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
-          <i class="fa-solid fa-calculator"></i>
-        </div>
-        <div>
-          <h4 class="font-bold text-sm sm:text-base text-[var(--text-main)]">Hesaplama Araçları</h4>
-          <p class="text-xs text-[var(--text-muted)]">Beton ve yapı hesaplama araçları</p>
         </div>
       </div>
       <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
@@ -3887,9 +3707,8 @@ const titles = {
     'planning-materials': 'Malzeme Planlaması',
     'budget-simulation': 'Bütçe Simülasyonu',
     'analytics': 'Grafik ve Analiz',
-    'agenda': 'Şantiye Ajandası',
-    'construction-progress': 'İnşaat İlerlemesi',
-    'calc-tools': 'Hesaplama Araçları'
+'agenda': 'Şantiye Ajandası',
+'construction-progress': 'İnşaat İlerlemesi'
 };
 
   const titleEl = document.getElementById('page-title');
@@ -3928,10 +3747,6 @@ if (tabName === 'home') {
 } else if (tabName === 'construction-progress') {
   if (typeof window.renderConstructionProgress === 'function') {
     window.renderConstructionProgress();
-  }
-} else if (tabName === 'calc-tools') {
-  if (typeof window.renderCalcTools === 'function') {
-    window.renderCalcTools();
   }
 }
 }
@@ -8195,17 +8010,12 @@ const MODULE_BACKUP_KEYS = [
   'insaTakip_planningMainBudget',
   'insaTakip_constructionProgress',
   'insaTakip_agendaEntries',
-  'insaTakip_workProgramTasks',
-  'insaTakip_calcToolsRecords'
+  'insaTakip_workProgramTasks'
 ];
 
 
 function isValidModuleBackupValue(key, rawValue) {
   if (typeof rawValue !== 'string') return false;
-  if (key === 'insaTakip_calcToolsRecords') {
-  return typeof window.calcToolsIsValidBackupString === 'function' &&
-    window.calcToolsIsValidBackupString(rawValue);
-}
 
   if (key === 'insaTakip_planningMainBudget') {
     const budgetValue = Number(rawValue);
@@ -8353,13 +8163,6 @@ function reloadModuleDataFromStorage() {
       'Bazı modüller yedekten yüklenemedi: ' +
       moduleErrors.map(item => item.name).join(', ')
     );
-    
-    runModuleRefresh('Hesaplama Araçları', () => {
-  if (typeof window.calcToolsReloadFromStorage !== 'function') {
-    throw new Error('Hesaplama Araçları yükleme fonksiyonu bulunamadı.');
-  }
-  window.calcToolsReloadFromStorage();
-});
 
     error.moduleErrors = moduleErrors;
     throw error;
@@ -8941,15 +8744,7 @@ function resetSystemData() {
     }
   });
 
-  
-const calcToolsResetOk =
-  typeof window.calcToolsMarkSystemResetCleared === 'function'
-    ? window.calcToolsMarkSystemResetCleared()
-    : false;
-
-reloadModuleDataFromStorage();
-
-  
+  reloadModuleDataFromStorage();
 
   // Başarılı: veri kaydedildi, arayüz hatası rollback gerektirmez
   try {
@@ -8959,16 +8754,10 @@ reloadModuleDataFromStorage();
     console.error('Sıfırlama sonrası arayüz çizim hatası:', renderErr);
     showToast('Uyarı: Veriler sıfırlandı ancak arayüz çizilirken hata oluştu. Sayfayı yenileyin.', 'error');
     return;
-   }
-  if (calcToolsResetOk) {
-    showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
-  } else {
-    showToast(
-      'Ana sistem sıfırlandı ancak Hesaplama Araçları kayıtları temizlenemedi. Güvenlik nedeniyle modül kilitli bırakıldı.',
-      'error'
-    );
   }
+  showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
 }
+
       function saveData() {
       const entries = [
         ['insaTakip_materials', JSON.stringify(materials)],
@@ -13874,32 +13663,6 @@ window.handleWorkProgramSubmit = function (event) {
 
 // EKRAN İLK AÇILDIĞINDA GÖREVLERİ GÖSTER
 window.renderWorkProgramTasks();
-
-// ========================================
-// HESAPLAMA ARAÇLARI - EKRAN GEÇİŞLERİ
-// ========================================
-
-window.openCalcTool = function (toolName) {
-  const homeView = document.getElementById('calcToolsHomeView');
-  const detailView = document.getElementById('calcToolsDetailView');
-
-  if (!homeView || !detailView) return;
-
-  if (toolName === 'concrete') {
-    homeView.classList.add('hidden');
-    detailView.classList.remove('hidden');
-  }
-};
-
-window.closeCalcTool = function () {
-  const homeView = document.getElementById('calcToolsHomeView');
-  const detailView = document.getElementById('calcToolsDetailView');
-
-  if (!homeView || !detailView) return;
-
-  detailView.classList.add('hidden');
-  homeView.classList.remove('hidden');
-};
 
   </script>
 </body>
