@@ -14098,6 +14098,9 @@ window.renderWorkProgramTasks();
     netVolume: $('concreteNetVolume'),
     wasteVolume: $('concreteWasteVolume'),
     totalVolume: $('concreteTotalVolume'),
+    projectNetVolume: $('concreteProjectNetVolume'),
+    projectWasteVolume: $('concreteProjectWasteVolume'),
+    projectTotalVolume: $('concreteProjectTotalVolume'),
     historyCount: $('concreteHistoryCount'),
     historyList: $('concreteHistoryList'),
     historyEmpty: $('concreteHistoryEmpty')
@@ -14275,8 +14278,38 @@ let storageError = null;
   totalVolume.textContent = `${formatVolume(result.totalVolume)} m³`;
 }
 
+function setProjectResultValues(result) {
+  if (
+    !fields.projectNetVolume ||
+    !fields.projectWasteVolume ||
+    !fields.projectTotalVolume
+  ) {
+    throw new Error('Beton Hesabı proje toplamı alanları bulunamadı.');
+  }
+
+  fields.projectNetVolume.textContent =
+    `${formatVolume(result.netVolume)} m³`;
+
+  fields.projectWasteVolume.textContent =
+    `${formatVolume(result.wasteVolume)} m³`;
+
+  fields.projectTotalVolume.textContent =
+    `${formatVolume(result.totalVolume)} m³`;
+}
+
 function renderCalculationTotals() {
-  const totals = calculations.reduce(
+  const floorTotals = calculations
+    .filter(calculation => calculation.floor === fields.floor.value)
+    .reduce(
+      (sum, calculation) => ({
+        netVolume: sum.netVolume + calculation.netVolume,
+        wasteVolume: sum.wasteVolume + calculation.wasteVolume,
+        totalVolume: sum.totalVolume + calculation.totalVolume
+      }),
+      { netVolume: 0, wasteVolume: 0, totalVolume: 0 }
+    );
+
+  const projectTotals = calculations.reduce(
     (sum, calculation) => ({
       netVolume: sum.netVolume + calculation.netVolume,
       wasteVolume: sum.wasteVolume + calculation.wasteVolume,
@@ -14285,7 +14318,8 @@ function renderCalculationTotals() {
     { netVolume: 0, wasteVolume: 0, totalVolume: 0 }
   );
 
-  setResultValues(totals);
+  setResultValues(floorTotals);
+  setProjectResultValues(projectTotals);
 }
 
   function addHistoryValue(container, label, value, valueClass) {
@@ -14605,7 +14639,10 @@ notify(
 
   calculateButton.addEventListener('click', calculateAndSave);
   fields.element.addEventListener('change', updateDimensionPlaceholders);
-  fields.floor.addEventListener('change', renderHistory);
+  fields.floor.addEventListener('change', () => {
+  renderCalculationTotals();
+  renderHistory();
+});
 
   window[INITIALIZED_FLAG] = true;
   renderHistory();
