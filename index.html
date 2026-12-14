@@ -15382,11 +15382,11 @@ function renderHistory() {
     renderHistory();
 
     notify(
-      existingRecord
-        ? 'Demir Hesabı kaydı güncellendi.'
-        : 'Demir Hesabı kaydı hesaplandı ve kaydedildi.',
-      'success'
-    );
+  existingRecord
+    ? 'Demir hesabı güncellendi.'
+    : 'Demir hesabı kaydedildi.',
+  'success'
+);
   } catch (error) {
     console.error('Demir Hesabı hesaplaması tamamlanamadı:', error);
     notify(
