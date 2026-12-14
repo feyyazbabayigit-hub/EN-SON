@@ -777,9 +777,9 @@
       </div>
     </div>
 
-    <button type="button" class="w-full py-3 bg-[var(--accent)] hover:opacity-90 text-white font-bold rounded-xl text-sm shadow-md">
-      Hesapla
-    </button>
+   <button id="concreteSubmitButton" type="button" class="w-full py-3 bg-[var(--accent)] hover:opacity-90 text-white font-bold rounded-xl text-sm shadow-md">
+  Hesapla ve Kaydet
+</button>
   </div>
 
   <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
@@ -14112,11 +14112,7 @@ window.renderWorkProgramTasks();
     return;
   }
 
-  const formCard = fields.element.closest('.theme-card');
-  const calculateButton = formCard
-    ? formCard.querySelector('button[type="button"]')
-    : null;
-
+  const calculateButton = $('concreteSubmitButton');
   if (!calculateButton) {
     console.error('Beton Hesabı başlatılamadı: Hesapla butonu bulunamadı.');
     return;
@@ -14383,7 +14379,7 @@ function renderCalculationTotals() {
 
     if (editingCalculationId === id) {
       editingCalculationId = null;
-      calculateButton.textContent = 'Hesapla';
+      calculateButton.textContent = 'Hesapla ve Kaydet';
     }
 
     renderCalculationTotals();
@@ -14504,7 +14500,7 @@ window.resetConcreteCalculatorData = function () {
   editingCalculationId = null;
   storageError = null;
 
-  calculateButton.textContent = 'Hesapla';
+  calculateButton.textContent = 'Hesapla ve Kaydet';
 
   fields.element.value = 'Kolon';
   fields.count.value = '';
@@ -14618,7 +14614,7 @@ const record = {
 saveCalculation(record, existingRecord ? existingRecord.id : null);
 
 editingCalculationId = null;
-calculateButton.textContent = 'Hesapla';
+calculateButton.textContent = 'Hesapla ve Kaydet';
 
 renderCalculationTotals();
 renderHistory();
