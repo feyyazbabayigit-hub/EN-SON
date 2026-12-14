@@ -8955,7 +8955,8 @@ function resetSystemData() {
     'insaTakip_theme',
     'insaTakip_planningMaterials',
     'insaTakip_planningMainBudget',
-    'insaTakip_concreteCalculations'
+    'insaTakip_concreteCalculations',
+    'insaTakip_rebarCalculations'
   ];
   let memoryBackup = null;
   const storageBackup = {};
@@ -9008,10 +9009,17 @@ function resetSystemData() {
     localStorage.removeItem('insaTakip_planningMaterials');
     localStorage.removeItem('insaTakip_planningMainBudget');
     localStorage.removeItem('insaTakip_concreteCalculations');
-
+    localStorage.removeItem('insaTakip_rebarCalculations');
     if (saveData() !== true) {
       throw new Error('RESET_SAVE_FAILED');
     }
+    if (
+  typeof window.resetRebarCalculatorData === 'function' &&
+  window.resetRebarCalculatorData() !== true
+) {
+  throw new Error('REBAR_RESET_FAILED');
+}
+    
   } catch (err) {
     console.error('Sistem sıfırlama hatası:', err);
 
@@ -9101,7 +9109,7 @@ try {
     window.resetConcreteCalculatorData();
   }
 } catch (calcResetErr) {
-  console.error('Beton hesaplama kayıtları temizlenemedi:', calcResetErr);
+  console.error('Hesaplama kayıtları temizlenemedi:', calcResetErr);
 }
   // Başarılı: veri kaydedildi, arayüz hatası rollback gerektirmez
   try {
@@ -12161,6 +12169,8 @@ if (bpMainBudgetInput) {
 
 updateBudgetPlanningSummary();
 renderBudgetSimulationTrackingCards();
+
+
     // 🏗️ BAĞIMSIZ İNŞAAT İLERLEMESİ MODÜLÜ (4 Kaba + 5 İnce = 9 Aşama)
     (function () {
       const CONSTRUCTION_PROGRESS_STORAGE_KEY = 'insaTakip_constructionProgress';
@@ -14558,6 +14568,10 @@ notify(
   renderHistory();
 })();
 
+// ==========================================
+// DEMİR HESABI — BAĞIMSIZ MODÜL
+// ==========================================
+
 (function () {
   'use strict';
 
@@ -14684,67 +14698,72 @@ notify(
     return null;
   }
 
-  function loadCalculations() {
-    let raw;
+ function loadCalculations() {
+  let raw;
 
-    try {
-      raw = localStorage.getItem(STORAGE_KEY);
-    } catch (error) {
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+  } catch (error) {
+    storageReadBlocked = true;
+    storageError = 'Kayıtlar okunamadı; kayıt ekleme ve düzenleme kilitlendi.';
+    console.error('Demir Hesabı kayıtları okunamadı:', error);
+    return;
+  }
+
+  if (raw === null) {
+    calculations = [];
+    storageReadBlocked = false;
+    storageError = null;
+    return;
+  }
+
+  let parsed;
+
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    const backupKey = createCorruptBackup(raw);
+    storageReadBlocked = true;
+    storageError = backupKey
+      ? 'Kayıt verisi bozuk; kayıt ekleme ve düzenleme kilitlendi.'
+      : 'Kayıt verisi bozuk ve yedek oluşturulamadı; kayıt ekleme ve düzenleme kilitlendi.';
+    console.error('Demir Hesabı JSON verisi çözümlenemedi:', error);
+    return;
+  }
+
+  if (!Array.isArray(parsed)) {
+    const backupKey = createCorruptBackup(raw);
+    storageReadBlocked = true;
+    storageError = backupKey
+      ? 'Kayıt verisi geçersiz; kayıt ekleme ve düzenleme kilitlendi.'
+      : 'Kayıt verisi geçersiz ve yedek oluşturulamadı; kayıt ekleme ve düzenleme kilitlendi.';
+    return;
+  }
+
+  const validRecords = parsed.filter(isValidRecord);
+  const droppedCount = parsed.length - validRecords.length;
+
+  if (droppedCount > 0) {
+    const backupKey = createCorruptBackup(raw);
+
+    if (!backupKey) {
       storageReadBlocked = true;
-      storageError = 'Kayıtlar okunamadı; kayıt ekleme ve düzenleme kilitlendi.';
-      console.error('Demir Hesabı kayıtları okunamadı:', error);
-      return;
-    }
-
-    if (raw === null) {
-      calculations = [];
-      storageReadBlocked = false;
-      storageError = null;
-      return;
-    }
-
-    let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch (error) {
-      createCorruptBackup(raw);
-      storageReadBlocked = true;
-      storageError = 'Kayıt verisi bozuk; kayıt ekleme ve düzenleme kilitlendi.';
-      console.error('Demir Hesabı JSON verisi çözümlenemedi:', error);
-      return;
-    }
-
-    if (!Array.isArray(parsed)) {
-      createCorruptBackup(raw);
-      storageReadBlocked = true;
-      storageError = 'Kayıt verisi geçersiz; kayıt ekleme ve düzenleme kilitlendi.';
-      return;
-    }
-
-    const validRecords = parsed.filter(isValidRecord);
-    const droppedCount = parsed.length - validRecords.length;
-
-    if (droppedCount > 0) {
-      const backupKey = createCorruptBackup(raw);
-
-      if (!backupKey) {
-        storageReadBlocked = true;
-        storageError =
-          'Geçersiz kayıtlar yedeklenemedi; kayıt ekleme ve düzenleme kilitlendi.';
-        return;
-      }
-
-      calculations = validRecords;
-      storageReadBlocked = false;
       storageError =
-        `${droppedCount} geçersiz kayıt yedeklendi ve ayıklandı.`;
+        'Geçersiz kayıtlar yedeklenemedi; kayıt ekleme ve düzenleme kilitlendi.';
       return;
     }
 
     calculations = validRecords;
     storageReadBlocked = false;
-    storageError = null;
+    storageError =
+      `${droppedCount} geçersiz kayıt yedeklendi ve ayıklandı.`;
+    return;
   }
+
+  calculations = validRecords;
+  storageReadBlocked = false;
+  storageError = null;
+}
 
   function parseTurkishNumber(rawValue, label) {
     const value = String(rawValue ?? '').trim().replace(/\s/g, '');
