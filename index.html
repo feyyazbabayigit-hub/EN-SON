@@ -699,12 +699,11 @@
   </div>
 </div>
 
-      <!-- 🧮 ALT SEKMESİ: BETON HESABI -->
-      
-  <div id="tab-concrete-calculator" class="tab-content hidden space-y-5 max-w-lg">
+     <!-- 🧮 ALT SEKMESİ: BETON HESABI -->
+<div id="tab-concrete-calculator" class="tab-content hidden space-y-5 max-w-lg">
   <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] flex items-center justify-between gap-3">
     <div class="flex items-center gap-2.5 min-w-0">
-      <div class="w-9 h-9 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-base shrink-0">
+      <div class="w-9 h-9 rounded-xl bg-[var(--accent)]/10 flex items-center justify-center text-base shrink-0">
         <i class="fa-solid fa-cubes"></i>
       </div>
       <h2 class="text-lg sm:text-xl font-bold text-[var(--text-main)] tracking-tight">Beton Hesabı</h2>
@@ -757,26 +756,26 @@
     </div>
 
     <div class="grid grid-cols-2 gap-3">
-  <div>
-    <label for="concreteCount" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Adet</label>
-    <input id="concreteCount" type="number" min="1" step="1" placeholder="1" class="w-full px-3 py-2.5 rounded-xl text-sm">
-  </div>
-  <div>
-    <label for="concreteLength" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Uzunluk (m)</label>
-    <input id="concreteLength" type="number" min="0" step="any" placeholder="0.50" class="w-full px-3 py-2.5 rounded-xl text-sm">
-  </div>
-</div>
+      <div>
+        <label for="concreteCount" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Adet</label>
+        <input id="concreteCount" type="number" min="1" step="1" placeholder="1" class="w-full px-3 py-2.5 rounded-xl text-sm">
+      </div>
+      <div>
+        <label for="concreteLength" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Uzunluk (m)</label>
+        <input id="concreteLength" type="number" min="0" step="any" placeholder="0.50" class="w-full px-3 py-2.5 rounded-xl text-sm">
+      </div>
+    </div>
 
-<div class="grid grid-cols-2 gap-3">
-  <div>
-    <label for="concreteWidth" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Genişlik (m)</label>
-    <input id="concreteWidth" type="number" min="0" step="any" placeholder="0.30" class="w-full px-3 py-2.5 rounded-xl text-sm">
-  </div>
-  <div>
-    <label for="concreteHeight" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Yükseklik / Kalınlık (m)</label>
-    <input id="concreteHeight" type="number" min="0" step="any" placeholder="3.00" class="w-full px-3 py-2.5 rounded-xl text-sm">
-  </div>
-</div>
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label for="concreteWidth" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Genişlik (m)</label>
+        <input id="concreteWidth" type="number" min="0" step="any" placeholder="0.30" class="w-full px-3 py-2.5 rounded-xl text-sm">
+      </div>
+      <div>
+        <label for="concreteHeight" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Yükseklik / Kalınlık (m)</label>
+        <input id="concreteHeight" type="number" min="0" step="any" placeholder="3.00" class="w-full px-3 py-2.5 rounded-xl text-sm">
+      </div>
+    </div>
 
     <button type="button" class="w-full py-3 bg-[var(--accent)] hover:opacity-90 text-white font-bold rounded-xl text-sm shadow-md">
       Hesapla
@@ -784,41 +783,62 @@
   </div>
 
   <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
-    <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Hesaplama Sonucu</h3>
+    <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">
+      Seçilen Kat Toplamı
+    </h3>
 
     <div class="flex items-center justify-between gap-3 text-sm">
-      <span class="text-[var(--text-muted)]">Net hacim</span>
+      <span class="text-[var(--text-muted)]">Net beton hacmi</span>
       <strong id="concreteNetVolume" class="font-bold text-[var(--text-main)]">0,00 m³</strong>
     </div>
     <div class="flex items-center justify-between gap-3 text-sm">
-      <span class="text-[var(--text-muted)]">Fire miktarı</span>
+      <span class="text-[var(--text-muted)]">Fire hacmi</span>
       <strong id="concreteWasteVolume" class="font-bold text-amber-500">0,00 m³</strong>
     </div>
     <div class="flex items-center justify-between gap-3 pt-3 border-t border-[var(--border-color)] text-sm">
-      <span class="font-bold text-[var(--text-main)]">Toplam beton</span>
+      <span class="font-bold text-[var(--text-main)]">Toplam beton hacmi</span>
       <strong id="concreteTotalVolume" class="text-base font-black text-[var(--accent)]">0,00 m³</strong>
     </div>
   </div>
-  <!-- 📋 BETON HESABI: KAYITLI HESAPLAMALAR -->
 
-<div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
-  <div class="flex items-center justify-between gap-2">
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
     <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">
-      Kayıtlı Hesaplamalar
+      Proje Genel Toplamı
     </h3>
-    <span id="concreteHistoryCount"
-      class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/20">
-      0 Kayıt
-    </span>
+
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="text-[var(--text-muted)]">Net beton hacmi</span>
+      <strong id="concreteProjectNetVolume" class="font-bold text-[var(--text-main)]">0,00 m³</strong>
+    </div>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="text-[var(--text-muted)]">Fire hacmi</span>
+      <strong id="concreteProjectWasteVolume" class="font-bold text-amber-500">0,00 m³</strong>
+    </div>
+    <div class="flex items-center justify-between gap-3 pt-3 border-t border-[var(--border-color)] text-sm">
+      <span class="font-bold text-[var(--text-main)]">Toplam beton hacmi</span>
+      <strong id="concreteProjectTotalVolume" class="text-base font-black text-[var(--accent)]">0,00 m³</strong>
+    </div>
   </div>
 
-  <div id="concreteHistoryList" class="space-y-2">
-    <p id="concreteHistoryEmpty"
-      class="text-xs text-[var(--text-muted)] italic text-center py-3">
-      Bu katta henüz hesaplama kaydı yok.
-    </p>
+  <!-- 📋 BETON HESABI: KAYITLI HESAPLAMALAR -->
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
+    <div class="flex items-center justify-between gap-2">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">
+        Kayıtlı Hesaplamalar
+      </h3>
+      <span id="concreteHistoryCount"
+        class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/20">
+        0 Kayıt
+      </span>
+    </div>
+
+    <div id="concreteHistoryList" class="space-y-2">
+      <p id="concreteHistoryEmpty"
+        class="text-xs text-[var(--text-muted)] italic text-center py-3">
+        Bu katta henüz hesaplama kaydı yok.
+      </p>
+    </div>
   </div>
-</div>
 </div>
 
 <!-- 🧮 : DEMİR HESABI -->
