@@ -14680,30 +14680,56 @@ notify(
   }
 
   function isValidRecord(record) {
-    return Boolean(
-      record &&
-      typeof record === 'object' &&
-      !Array.isArray(record) &&
-      typeof record.id === 'string' &&
-      record.id &&
-      typeof record.timestamp === 'string' &&
-      Number.isFinite(Date.parse(record.timestamp)) &&
-      validFloors.has(record.floor) &&
-      validElements.has(record.element) &&
-      validDiameters.has(String(record.diameter)) &&
-      Number.isInteger(record.count) &&
+  const mode = record && record.calculationMode !== undefined
+    ? record.calculationMode
+    : 'piece';
+
+  const commonFieldsValid = Boolean(
+    record &&
+    typeof record === 'object' &&
+    !Array.isArray(record) &&
+    typeof record.id === 'string' &&
+    record.id &&
+    typeof record.timestamp === 'string' &&
+    Number.isFinite(Date.parse(record.timestamp)) &&
+    validFloors.has(record.floor) &&
+    validElements.has(record.element) &&
+    validDiameters.has(String(record.diameter)) &&
+    Number.isFinite(record.wasteRate) &&
+    record.wasteRate >= 0 &&
+    ['unitWeight', 'netWeight', 'wasteWeight', 'totalWeight'].every(key =>
+      typeof record[key] === 'number' &&
+      Number.isFinite(record[key]) &&
+      record[key] >= 0
+    )
+  );
+
+  if (!commonFieldsValid) return false;
+
+  if (mode === 'piece') {
+    return Number.isInteger(record.count) &&
       record.count >= 1 &&
       Number.isFinite(record.length) &&
-      record.length > 0 &&
-      Number.isFinite(record.wasteRate) &&
-      record.wasteRate >= 0 &&
-      ['unitWeight', 'netWeight', 'wasteWeight', 'totalWeight'].every(key =>
-        typeof record[key] === 'number' &&
-        Number.isFinite(record[key]) &&
-        record[key] >= 0
-      )
-    );
+      record.length > 0;
   }
+
+  if (mode === 'ton') {
+    return Number.isFinite(record.tonAmount) &&
+      record.tonAmount > 0 &&
+      Number.isFinite(record.estimatedLength) &&
+      record.estimatedLength > 0 &&
+      Number.isInteger(record.barCount) &&
+      record.barCount >= 1;
+  }
+
+  return false;
+}
+
+function normalizeRecord(record) {
+  return record.calculationMode === undefined
+    ? { ...record, calculationMode: 'piece' }
+    : record;
+}
 
   function createCorruptBackup(raw) {
     try {
@@ -14766,7 +14792,9 @@ notify(
     return;
   }
 
-  const validRecords = parsed.filter(isValidRecord);
+  const validRecords = parsed
+  .filter(isValidRecord)
+  .map(normalizeRecord);
   const droppedCount = parsed.length - validRecords.length;
 
   if (droppedCount > 0) {
@@ -14832,6 +14860,14 @@ notify(
       `${formatNumber(unitWeight, 3)} kg/m`;
   }
 
+function updateCalculationModeUI() {
+  const isTonMode = fields.calculationMode.value === 'ton';
+
+  fields.tonInputContainer.hidden = !isTonMode;
+  fields.count.parentElement.hidden = isTonMode;
+  fields.length.parentElement.hidden = isTonMode;
+}
+
   function createId() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
       return window.crypto.randomUUID();
@@ -14882,24 +14918,37 @@ notify(
   }
 
   function beginEdit(record) {
-    editingCalculationId = record.id;
+  editingCalculationId = record.id;
 
-    fields.floor.value = record.floor;
-    fields.element.value = record.element;
-    fields.diameter.value = String(record.diameter);
+  const mode = record.calculationMode || 'piece';
+
+  fields.floor.value = record.floor;
+  fields.element.value = record.element;
+  fields.diameter.value = String(record.diameter);
+  fields.calculationMode.value = mode;
+  fields.wasteRate.value = String(record.wasteRate).replace('.', ',');
+
+  if (mode === 'ton') {
+    fields.ton.value = String(record.tonAmount).replace('.', ',');
+    fields.count.value = '';
+    fields.length.value = '';
+  } else {
+    fields.ton.value = '';
     fields.count.value = String(record.count);
     fields.length.value = String(record.length).replace('.', ',');
-    fields.wasteRate.value = String(record.wasteRate).replace('.', ',');
-
-    updateUnitWeight();
-    fields.submitButton.textContent = 'Değişiklikleri Kaydet';
-    fields.cancelEdit.hidden = false;
-
-    fields.element.scrollIntoView({
-      behavior: 'smooth',
-      block: 'center'
-    });
   }
+
+  updateUnitWeight();
+  updateCalculationModeUI();
+
+  fields.submitButton.textContent = 'Değişiklikleri Kaydet';
+  fields.cancelEdit.hidden = false;
+
+  fields.element.scrollIntoView({
+    behavior: 'smooth',
+    block: 'center'
+  });
+}
 
   function persistCalculations(nextCalculations) {
     const serialized = JSON.stringify(nextCalculations);
@@ -15123,11 +15172,15 @@ notify(
   }
 
   function resetForm() {
-    fields.count.value = '';
-    fields.length.value = '';
-    fields.wasteRate.value = '0';
-    clearEditState();
-  }
+  fields.calculationMode.value = 'piece';
+  fields.ton.value = '';
+  fields.count.value = '';
+  fields.length.value = '';
+  fields.wasteRate.value = '0';
+
+  clearEditState();
+  updateCalculationModeUI();
+}
 
   function calculateAndSave() {
     try {
@@ -15226,12 +15279,13 @@ notify(
     }
   }
 
-  function renderRebarCalculator() {
-    loadCalculations();
-    updateUnitWeight();
-    renderTotals();
-    renderHistory();
-  }
+ function renderRebarCalculator() {
+  loadCalculations();
+  updateUnitWeight();
+  updateCalculationModeUI();
+  renderTotals();
+  renderHistory();
+}
 
   function resetRebarCalculatorData() {
     let previousRaw;
@@ -15298,10 +15352,12 @@ notify(
   renderHistory();
 
   fields.diameter.addEventListener('change', updateUnitWeight);
-  fields.floor.addEventListener('change', () => {
-    renderTotals();
-    renderHistory();
-  });
+fields.calculationMode.addEventListener('change', updateCalculationModeUI);
+
+fields.floor.addEventListener('change', () => {
+  renderTotals();
+  renderHistory();
+});
 
   fields.submitButton.addEventListener('click', calculateAndSave);
 
