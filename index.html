@@ -8635,14 +8635,22 @@ function isValidModuleBackupValue(key, rawValue) {
 
    if (
   key === 'insaTakip_planningMaterials' ||
-  key === 'insaTakip_agendaEntries' ||
-  key === 'insaTakip_masonryCalculations'
-){
-    return Array.isArray(parsedValue) &&
-      parsedValue.every(item =>
-        item && typeof item === 'object' && !Array.isArray(item)
-      );
+  key === 'insaTakip_agendaEntries'
+) {
+  return Array.isArray(parsedValue) &&
+    parsedValue.every(item =>
+      item && typeof item === 'object' && !Array.isArray(item)
+    );
+}
+
+if (key === 'insaTakip_masonryCalculations') {
+  try {
+    return typeof window.validateMasonryBackupRecords === 'function' &&
+      window.validateMasonryBackupRecords(parsedValue) === true;
+  } catch (masonryErr) {
+    return false;
   }
+}
 
   if (key === 'insaTakip_constructionProgress') {
     return parsedValue !== null &&
@@ -16755,102 +16763,171 @@ function getFaceArea(material, product, orientation) {
     updateLockUI();
   }
 
-  function resetMasonryCalculatorData() {
-    if (storageReadBlocked || isLocked()) {
-      notify(
-        'Tuğla & Gazbeton güvenlik kilidi etkin. Sıfırlama yapılamadı.',
-        'error'
-      );
-      return false;
-    }
-
-    try {
-      const previousRaw = localStorage.getItem(STORAGE_KEY);
-
-      resetSnapshot = {
-        exists: previousRaw !== null,
-        value: previousRaw
-      };
-
-      localStorage.removeItem(STORAGE_KEY);
-
-      if (localStorage.getItem(STORAGE_KEY) !== null) {
-        throw new Error('MASONRY_RESET_VERIFY_FAILED');
-      }
-
-      calculations = [];
-      editingCalculationId = null;
-      storageReadBlocked = false;
-      storageError = null;
-
-      resetForm();
-      renderMasonryCalculator();
-
-      return true;
-
-    } catch (error) {
-      console.error('Tuğla & Gazbeton sıfırlama hatası:', error);
-      return false;
-    }
+  
+function resetMasonryCalculatorData() {
+  if (storageReadBlocked || isLocked()) {
+    notify(
+      'Tuğla & Gazbeton güvenlik kilidi etkin. Sıfırlama yapılamadı.',
+      'error'
+    );
+    return false;
   }
 
-  function recoverMasonryCalculatorData() {
-    if (!resetSnapshot) {
-      console.error('Tuğla & Gazbeton geri alma yedeği bulunamadı.');
-      return false;
+  let previousSnapshot = null;
+
+  try {
+    const previousRaw = localStorage.getItem(STORAGE_KEY);
+
+    previousSnapshot = {
+      exists: previousRaw !== null,
+      value: previousRaw
+    };
+
+    if (
+      previousSnapshot.exists &&
+      !validateRecords(JSON.parse(previousRaw))
+    ) {
+      throw new Error('MASONRY_RESET_INVALID_BACKUP');
     }
 
+    resetSnapshot = previousSnapshot;
+
+    localStorage.removeItem(STORAGE_KEY);
+
+    if (localStorage.getItem(STORAGE_KEY) !== null) {
+      throw new Error('MASONRY_RESET_VERIFY_FAILED');
+    }
+
+    calculations = [];
+    editingCalculationId = null;
+
+    resetForm();
+    renderMasonryCalculator();
+
+    storageReadBlocked = false;
+    storageError = null;
+
+    return true;
+
+  } catch (error) {
+    console.error('Tuğla & Gazbeton sıfırlama hatası:', error);
+
     try {
-      if (resetSnapshot.exists) {
-        localStorage.setItem(STORAGE_KEY, resetSnapshot.value);
+      if (previousSnapshot) {
+        if (previousSnapshot.exists) {
+          localStorage.setItem(STORAGE_KEY, previousSnapshot.value);
+        } else {
+          localStorage.removeItem(STORAGE_KEY);
+        }
+
+        const restoredRaw = localStorage.getItem(STORAGE_KEY);
+
+        if (
+          previousSnapshot.exists
+            ? restoredRaw !== previousSnapshot.value
+            : restoredRaw !== null
+        ) {
+          throw new Error('MASONRY_RESET_ROLLBACK_FAILED');
+        }
+
+        calculations = previousSnapshot.exists
+          ? JSON.parse(previousSnapshot.value)
+          : [];
+
+        if (!validateRecords(calculations)) {
+          throw new Error('MASONRY_RESET_ROLLBACK_INVALID');
+        }
+
+        resetForm();
+        renderMasonryCalculator();
+
       } else {
-        localStorage.removeItem(STORAGE_KEY);
+        throw new Error('MASONRY_RESET_SNAPSHOT_UNAVAILABLE');
       }
 
-      const currentRaw = localStorage.getItem(STORAGE_KEY);
+    } catch (rollbackError) {
+      console.error('Tuğla & Gazbeton sıfırlama geri alma hatası:', rollbackError);
 
+      persistLock(
+        'Sıfırlama geri alınamadı. Veri güvenliği kilidi etkin.'
+      );
+    }
+
+    return false;
+  }
+}
+
+
+
+function recoverMasonryCalculatorData() {
+  if (!resetSnapshot) {
+    console.error('Tuğla & Gazbeton geri alma yedeği bulunamadı.');
+    return false;
+  }
+
+  try {
+    const snapshot = resetSnapshot;
+
+    if (snapshot.exists) {
       if (
-        resetSnapshot.exists
-          ? currentRaw !== resetSnapshot.value
-          : currentRaw !== null
+        typeof snapshot.value !== 'string' ||
+        !validateRecords(JSON.parse(snapshot.value))
       ) {
-        throw new Error('MASONRY_RECOVERY_VERIFY_FAILED');
-      }
-
-      const restoredRecords = resetSnapshot.exists
-        ? JSON.parse(resetSnapshot.value)
-        : [];
-
-      if (!validateRecords(restoredRecords)) {
         throw new Error('MASONRY_RECOVERY_INVALID_DATA');
       }
 
-      calculations = restoredRecords;
-      editingCalculationId = null;
-      storageReadBlocked = false;
-      storageError = null;
-
-      if (!clearLock()) {
-        throw new Error('MASONRY_UNLOCK_VERIFY_FAILED');
-      }
-
-      resetSnapshot = null;
-
-      resetForm();
-      renderMasonryCalculator();
-
-      return true;
-
-    } catch (error) {
-      console.error('Tuğla & Gazbeton kurtarma hatası:', error);
-
-      persistLock(
-        'Geri yükleme doğrulanamadı. Veri güvenliği kilidi etkin.'
-      );
-
-      return false;
+      localStorage.setItem(STORAGE_KEY, snapshot.value);
+    } else {
+      localStorage.removeItem(STORAGE_KEY);
     }
+
+    const currentRaw = localStorage.getItem(STORAGE_KEY);
+
+    if (
+      snapshot.exists
+        ? currentRaw !== snapshot.value
+        : currentRaw !== null
+    ) {
+      throw new Error('MASONRY_RECOVERY_VERIFY_FAILED');
+    }
+
+    const restoredRecords = snapshot.exists
+      ? JSON.parse(snapshot.value)
+      : [];
+
+    if (!validateRecords(restoredRecords)) {
+      throw new Error('MASONRY_RECOVERY_INVALID_DATA');
+    }
+
+    calculations = restoredRecords;
+    editingCalculationId = null;
+
+    resetForm();
+    renderMasonryCalculator();
+
+    if (!clearLock()) {
+      throw new Error('MASONRY_UNLOCK_VERIFY_FAILED');
+    }
+
+    storageReadBlocked = false;
+    storageError = null;
+    resetSnapshot = null;
+
+    updateLockUI();
+
+    return true;
+
+  } catch (error) {
+    console.error('Tuğla & Gazbeton kurtarma hatası:', error);
+
+    persistLock(
+      'Geri yükleme doğrulanamadı. Veri güvenliği kilidi etkin.'
+    );
+
+    return false;
   }
+}
+
 
   fields.material.addEventListener('change', updateProductOptions);
   fields.product.addEventListener('change', updateOrientation);
@@ -16888,9 +16965,11 @@ function getFaceArea(material, product, orientation) {
 
   fields.floor.addEventListener('change', renderTotals);
 
-  window.renderMasonryCalculator = renderMasonryCalculator;
-  window.resetMasonryCalculatorData = resetMasonryCalculatorData;
-  window.recoverMasonryCalculatorData = recoverMasonryCalculatorData;
+window.renderMasonryCalculator = renderMasonryCalculator;
+window.validateMasonryBackupRecords = validateRecords;
+window.resetMasonryCalculatorData = resetMasonryCalculatorData;
+window.recoverMasonryCalculatorData = recoverMasonryCalculatorData;
+
 
   updateProductOptions();
   loadCalculations();
