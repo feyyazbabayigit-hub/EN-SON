@@ -8999,7 +8999,8 @@ function resetSystemData() {
     'insaTakip_planningMaterials',
     'insaTakip_planningMainBudget',
     'insaTakip_concreteCalculations',
-    'insaTakip_rebarCalculations'
+    'insaTakip_rebarCalculations',
+    'insaTakip_masonryCalculations'
   ];
   let memoryBackup = null;
   const storageBackup = {};
@@ -9062,80 +9063,136 @@ function resetSystemData() {
 ) {
   throw new Error('REBAR_RESET_FAILED');
 }
+    if (
+  typeof window.resetMasonryCalculatorData !== 'function' ||
+  window.resetMasonryCalculatorData() !== true
+) {
+  throw new Error('MASONRY_RESET_FAILED');
+}
     
-  } catch (err) {
-    console.error('Sistem sıfırlama hatası:', err);
+ } catch (err) {
+  console.error('Sistem sıfırlama hatası:', err);
+  let rollbackOk = false;
 
-    // 5) Rollback
-    let rollbackOk = false;
-    try {
-      appData.theme = memoryBackup.theme;
-      appData.categoriesData = memoryBackup.categories;
-      materials = memoryBackup.materials;
-      purchases = memoryBackup.purchases;
-      budgetTransactions = memoryBackup.budget;
-      cariList = memoryBackup.cari;
-      activeCariId = memoryBackup.activeCariId;
-      planningMaterials = memoryBackup.planningMaterials;
-      planningMainBudget = memoryBackup.planningMainBudget;
+  try {
+    appData.theme = memoryBackup.theme;
+    appData.categoriesData = memoryBackup.categories;
+    materials = memoryBackup.materials;
+    purchases = memoryBackup.purchases;
+    budgetTransactions = memoryBackup.budget;
+    cariList = memoryBackup.cari;
+    activeCariId = memoryBackup.activeCariId;
+    planningMaterials = memoryBackup.planningMaterials;
+    planningMainBudget = memoryBackup.planningMainBudget;
 
-      for (const key of resetKeys) {
-        const info = storageBackup[key];
-        if (info.exists) {
-          localStorage.setItem(key, info.value);
-        } else {
-          localStorage.removeItem(key);
-        }
-      }
-
-      let verified = true;
-      for (const key of resetKeys) {
-        const info = storageBackup[key];
-        const cur = localStorage.getItem(key);
-        if (info.exists !== (cur !== null) || (info.exists && info.value !== cur)) {
-          verified = false;
-          break;
-        }
-      }
-      rollbackOk = verified;
-    } catch (rollbackErr) {
-      console.error('Sıfırlama rollback hatası:', rollbackErr);
-      rollbackOk = false;
-    }
-
-    if (rollbackOk) {
-      try {
-        renderAll();
-        refreshPlanningUI();
-      } catch (renderErr) {
-        console.error('Rollback sonrası arayüz çizim hatası:', renderErr);
-      }
-      showToast('Sıfırlama başarısız oldu, veriler eski haline döndürüldü.', 'error');
-    } else {
-      // 6) Rollback başarısız: kilitle ve kalıcı yaz
-      financialDataLocked = true;
-
-      let lockPersisted = false;
-      try {
-        localStorage.setItem('insaTakip_financialDataLocked', 'true');
-        lockPersisted = true;
-      } catch (lockErr) {
-        console.error('localStorage kilit yazımı başarısız:', lockErr);
-        try {
-          sessionStorage.setItem('insaTakip_financialDataLocked', 'true');
-          lockPersisted = true;
-        } catch (ssErr) {
-          console.error('sessionStorage kilit yazımı başarısız:', ssErr);
-        }
-      }
-
-      showToast('TEHLİKE: Sıfırlama başarısız oldu ve ROLLBACK DOĞRULANAMADI! Finansal kilit etkinleştirildi. Lütfen manuel yedeğinizi yükleyin.', 'error');
-      if (!lockPersisted) {
-        showToast('KRİTİK HATA: Güvenlik kilidi kalıcı olarak yazılamadı! Sayfayı yenilemeden önce yedeğinizi yükleyin.', 'error');
+    for (const key of resetKeys) {
+      const info = storageBackup[key];
+      if (info.exists) {
+        localStorage.setItem(key, info.value);
+      } else {
+        localStorage.removeItem(key);
       }
     }
-    return; // 7) Başarı mesajı gösterilmez
+
+    let verified = true;
+
+    for (const key of resetKeys) {
+      const info = storageBackup[key];
+      const currentValue = localStorage.getItem(key);
+
+      if (
+        info.exists !== (currentValue !== null) ||
+        (info.exists && info.value !== currentValue)
+      ) {
+        verified = false;
+        break;
+      }
+    }
+
+    let masonryRecoveryOk = false;
+
+    if (verified) {
+      if (typeof window.recoverMasonryCalculatorData !== 'function') {
+        throw new Error('MASONRY_RECOVERY_UNAVAILABLE');
+      }
+
+      masonryRecoveryOk =
+        window.recoverMasonryCalculatorData() === true;
+    }
+
+    rollbackOk = verified && masonryRecoveryOk;
+
+  } catch (rollbackErr) {
+    console.error('Sıfırlama rollback hatası:', rollbackErr);
+    rollbackOk = false;
   }
+
+  if (rollbackOk) {
+    let uiRefreshOk = false;
+
+    try {
+      renderAll();
+      refreshPlanningUI();
+
+      if (typeof window.renderMasonryCalculator !== 'function') {
+        throw new Error('MASONRY_RENDER_UNAVAILABLE');
+      }
+
+      window.renderMasonryCalculator();
+      uiRefreshOk = true;
+
+    } catch (renderErr) {
+      console.error('Rollback sonrası arayüz çizim hatası:', renderErr);
+    }
+
+    if (uiRefreshOk) {
+      showToast(
+        'Sıfırlama başarısız oldu, veriler eski haline döndürüldü.',
+        'error'
+      );
+    } else {
+      showToast(
+        'Veriler geri yüklendi ancak arayüz yenilenemedi. Sayfayı yenileyin.',
+        'error'
+      );
+    }
+
+  } else {
+    financialDataLocked = true;
+
+    let lockPersisted = false;
+
+    try {
+      localStorage.setItem('insaTakip_financialDataLocked', 'true');
+      lockPersisted = true;
+
+    } catch (lockErr) {
+      console.error('localStorage kilit yazımı başarısız:', lockErr);
+
+      try {
+        sessionStorage.setItem('insaTakip_financialDataLocked', 'true');
+        lockPersisted = true;
+
+      } catch (ssErr) {
+        console.error('sessionStorage kilit yazımı başarısız:', ssErr);
+      }
+    }
+
+    showToast(
+      'TEHLİKE: Sıfırlama başarısız oldu veya geri alma doğrulanamadı! Finansal kilit etkinleştirildi. Lütfen manuel yedeğinizi yükleyin.',
+      'error'
+    );
+
+    if (!lockPersisted) {
+      showToast(
+        'KRİTİK HATA: Güvenlik kilidi kalıcı olarak yazılamadı! Sayfayı yenilemeden önce yedeğinizi yükleyin.',
+        'error'
+      );
+    }
+  }
+
+  return;
+}
   // Ajanda / inşaat ilerlemesi: finansal sıfırlama başarıyla bittikten sonra temizle
   ['insaTakip_constructionProgress', 'insaTakip_agendaEntries'].forEach(key => {
     try {
@@ -9155,15 +9212,23 @@ try {
   console.error('Hesaplama kayıtları temizlenemedi:', calcResetErr);
 }
   // Başarılı: veri kaydedildi, arayüz hatası rollback gerektirmez
-  try {
-    renderAll();
-    refreshPlanningUI();
-  } catch (renderErr) {
-    console.error('Sıfırlama sonrası arayüz çizim hatası:', renderErr);
-    showToast('Uyarı: Veriler sıfırlandı ancak arayüz çizilirken hata oluştu. Sayfayı yenileyin.', 'error');
-    return;
+try {
+  renderAll();
+  refreshPlanningUI();
+
+  if (typeof window.renderMasonryCalculator !== 'function') {
+    throw new Error('MASONRY_RENDER_UNAVAILABLE');
   }
-  showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
+
+  window.renderMasonryCalculator();
+
+} catch (renderErr) {
+  console.error('Sıfırlama sonrası arayüz çizim hatası:', renderErr);
+  showToast('Uyarı: Veriler sıfırlandı ancak arayüz çizilirken hata oluştu. Sayfayı yenileyin.', 'error');
+  return;
+}
+
+showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
 }
 
       function saveData() {
