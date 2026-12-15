@@ -711,6 +711,21 @@
   <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
 </div>
 
+<!-- ÇİMENTO HESABI KARTI -->
+<div onclick="window.switchTab('cement-calculator')"
+     class="theme-card p-4 rounded-2xl border border-[var(--border-color)] hover:border-[var(--accent)] transition-all cursor-pointer flex items-center justify-between">
+  <div class="flex items-center gap-3">
+    <div class="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-lg">
+      <i class="fa-solid fa-bucket"></i>
+    </div>
+    <div>
+      <h3 class="font-bold text-sm sm:text-base text-[var(--text-main)]">Çimento Hesabı</h3>
+      <p class="text-xs text-[var(--text-muted)]">Şap, harç, sıva ve yapıştırıcı miktarını hesaplayın</p>
+    </div>
+  </div>
+  <i class="fa-solid fa-chevron-right text-xs text-[var(--text-muted)]"></i>
+</div>
+
     <!-- Gelecekteki hesaplama aracı kartlarını bu alana ekleyin. -->
   </div>
 </div>
@@ -1223,6 +1238,351 @@
     </div>
   </div>
 
+</div>
+
+<!-- 🧮 ALT SEKMESİ: ÇİMENTO HESABI -->
+<div id="tab-cement-calculator" class="tab-content hidden space-y-5 max-w-lg">
+
+  <!-- Başlık -->
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-9 h-9 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center text-base shrink-0">
+        <i class="fa-solid fa-bucket"></i>
+      </div>
+      <h2 class="text-lg sm:text-xl font-bold text-[var(--text-main)] tracking-tight">Çimento Hesabı</h2>
+    </div>
+    <button type="button" onclick="window.switchTab('calculators')"
+      class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/20 flex items-center gap-1.5 shrink-0">
+      <i class="fa-solid fa-arrow-left"></i> Geri
+    </button>
+  </div>
+
+  <!-- Giriş alanları -->
+  <div class="theme-card rounded-2xl p-4 sm:p-5 border border-[var(--border-color)] space-y-4">
+
+    <!-- İş türü -->
+    <div>
+      <label for="cementJobType" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">İş Türü</label>
+      <select id="cementJobType" class="w-full px-3 py-2.5 rounded-xl text-sm">
+        <option value="sap">Şap</option>
+        <option value="duvar">Duvar Harcı</option>
+        <option value="siva">Sıva</option>
+        <option value="seramik">Seramik Yapıştırıcısı</option>
+      </select>
+    </div>
+
+    <!-- ŞAP alanları -->
+    <div data-cement-fields="sap" class="space-y-3">
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="cementSapArea" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Şap Alanı (m²)</label>
+          <input id="cementSapArea" type="text" inputmode="decimal" placeholder="Örn. 85,00" class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+        <div>
+          <label for="cementSapThickness" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Şap Kalınlığı (cm)</label>
+          <input id="cementSapThickness" type="text" inputmode="decimal" placeholder="Örn. 5" class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="cementSapDosage" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Çimento Dozajı (kg/m³)</label>
+          <input id="cementSapDosage" type="text" inputmode="decimal" placeholder="Örn. 300" class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+        <div>
+          <label for="cementSapWasteRate" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Fire Oranı (%)</label>
+          <input id="cementSapWasteRate" type="text" inputmode="decimal" value="0" class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+      </div>
+    </div>
+
+    <!-- DUVAR HARCI alanları -->
+    <div data-cement-fields="duvar" class="space-y-3" hidden>
+
+      <!-- Ortak: malzeme türü ve duvar alanı -->
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="cementWallMaterial" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Malzeme Türü</label>
+          <select id="cementWallMaterial" class="w-full px-3 py-2.5 rounded-xl text-sm">
+            <option value="tugla">Tuğla</option>
+            <option value="gazbeton">Gazbeton</option>
+          </select>
+        </div>
+        <div>
+          <label for="cementWallArea" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Duvar Alanı (m²)</label>
+          <input id="cementWallArea" type="text" inputmode="decimal" placeholder="Örn. 120,00" class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+      </div>
+
+      <!-- TUĞLA: çimento esaslı duvar harcı -->
+      <div data-cement-wall-group="tugla" class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="cementWallBrick" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Tuğla Ölçüsü</label>
+            <select id="cementWallBrick" class="w-full px-3 py-2.5 rounded-xl text-sm">
+              <option value="19x19x8.5">19×19×8,5 cm</option>
+              <option value="19x19x13.5">19×19×13,5 cm</option>
+            </select>
+          </div>
+          <div>
+            <label for="cementWallJointThickness" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Derz Kalınlığı (mm)</label>
+            <input id="cementWallJointThickness" type="text" inputmode="decimal" placeholder="Örn. 10" class="w-full px-3 py-2.5 rounded-xl text-sm">
+          </div>
+        </div>
+
+        <!-- Yalnızca 19×19×13,5 tuğla seçildiğinde görünecek alan -->
+        <div data-cement-wall-brick-extra="19x19x13.5" hidden>
+          <label for="cementWallOrientation" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Yerleşim Yönü</label>
+          <select id="cementWallOrientation" class="w-full px-3 py-2.5 rounded-xl text-sm">
+            <option value="Yatay">Yatay</option>
+            <option value="Dikey">Dikey</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="cementWallMortarPerM2" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Harç Miktarı (m³/m²)</label>
+            <input id="cementWallMortarPerM2" type="text" inputmode="decimal" readonly tabindex="-1"
+              placeholder="Otomatik" class="w-full px-3 py-2.5 rounded-xl text-sm opacity-80 cursor-not-allowed">
+          </div>
+          <div>
+            <label for="cementWallDosage" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Çimento Dozajı (kg/m³)</label>
+            <input id="cementWallDosage" type="text" inputmode="decimal" placeholder="Örn. 250" class="w-full px-3 py-2.5 rounded-xl text-sm">
+          </div>
+        </div>
+        <div>
+          <label for="cementWallWasteRate" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Fire Oranı (%)</label>
+          <input id="cementWallWasteRate" type="text" inputmode="decimal" value="0" class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+      </div>
+
+      <!-- GAZBETON: örgü yapıştırıcısı -->
+      <div data-cement-wall-group="gazbeton" class="space-y-3" hidden>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="cementWallGas" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Gazbeton Ölçüsü</label>
+            <select id="cementWallGas" class="w-full px-3 py-2.5 rounded-xl text-sm">
+              <option value="60x25x8.5">60×25×8,5 cm</option>
+              <option value="60x25x10">60×25×10 cm</option>
+              <option value="60x25x12.5">60×25×12,5 cm</option>
+              <option value="60x25x13.5">60×25×13,5 cm</option>
+              <option value="60x25x15">60×25×15 cm</option>
+              <option value="60x25x20">60×25×20 cm</option>
+            </select>
+          </div>
+          <div>
+            <label for="cementWallGasConsumption" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Yapıştırıcı Tüketimi (kg/m²)</label>
+            <input id="cementWallGasConsumption" type="text" inputmode="decimal" placeholder="Örn. 3" class="w-full px-3 py-2.5 rounded-xl text-sm">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="cementWallGasBagWeight" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Torba Ağırlığı (kg)</label>
+            <input id="cementWallGasBagWeight" type="text" inputmode="decimal" value="25" class="w-full px-3 py-2.5 rounded-xl text-sm">
+          </div>
+          <div>
+            <label for="cementWallGasWasteRate" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Fire Oranı (%)</label>
+            <input id="cementWallGasWasteRate" type="text" inputmode="decimal" value="0" class="w-full px-3 py-2.5 rounded-xl text-sm">
+          </div>
+        </div>
+        <p class="text-[11px] text-[var(--text-muted)]">Gazbetonda çimento harcı değil, örgü yapıştırıcısı kullanılır. Tüketimi ürün etiketine göre girin.</p>
+      </div>
+    </div>
+
+    <!-- SIVA alanları -->
+    <div data-cement-fields="siva" class="space-y-3" hidden>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="cementPlasterLocation" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Uygulama Yeri</label>
+          <select id="cementPlasterLocation" class="w-full px-3 py-2.5 rounded-xl text-sm">
+            <option value="ic">İç</option>
+            <option value="dis">Dış</option>
+          </select>
+        </div>
+        <div>
+          <label for="cementPlasterType" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Sıva Türü</label>
+          <select id="cementPlasterType" class="w-full px-3 py-2.5 rounded-xl text-sm">
+            <option value="kaba">Kaba</option>
+            <option value="ince">İnce</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="cementPlasterArea" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Sıva Alanı (m²)</label>
+          <input id="cementPlasterArea" type="text" inputmode="decimal" placeholder="Örn. 200,00" class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+        <div>
+          <label for="cementPlasterThickness" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Sıva Kalınlığı (cm)</label>
+          <input id="cementPlasterThickness" type="text" inputmode="decimal" placeholder="Örn. 2" class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="cementPlasterDosage" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Çimento Dozajı (kg/m³)</label>
+          <!-- Seçime göre önerilen başlangıç değerleri; kullanıcı düzenleyebilir -->
+          <input id="cementPlasterDosage" type="text" inputmode="decimal" value="300"
+            data-dosage-ic-kaba="300" data-dosage-ic-ince="350"
+            data-dosage-dis-kaba="350" data-dosage-dis-ince="400"
+            class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+        <div>
+          <label for="cementPlasterWasteRate" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Fire Oranı (%)</label>
+          <input id="cementPlasterWasteRate" type="text" inputmode="decimal" value="0" class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+      </div>
+      <p class="text-[11px] text-[var(--text-muted)]">Dozaj, seçtiğiniz uygulama yeri ve sıva türüne göre önerilir; isterseniz değiştirebilirsiniz.</p>
+    </div>
+
+    <!-- SERAMİK YAPIŞTIRICISI alanları -->
+    <div data-cement-fields="seramik" class="space-y-3" hidden>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="cementTileComb" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Tarak Ölçüsü</label>
+          <select id="cementTileComb" class="w-full px-3 py-2.5 rounded-xl text-sm">
+            <option value="6">6 mm</option>
+            <option value="8">8 mm</option>
+            <option value="10">10 mm</option>
+            <option value="12">12 mm</option>
+          </select>
+        </div>
+        <div>
+          <label for="cementTileApplication" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Uygulama Şekli</label>
+          <select id="cementTileApplication" class="w-full px-3 py-2.5 rounded-xl text-sm">
+            <option value="tek">Tek Taraflı</option>
+            <option value="cift">Çift Taraflı</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="cementTileArea" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Seramik Alanı (m²)</label>
+          <input id="cementTileArea" type="text" inputmode="decimal" placeholder="Örn. 60,00" class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+        <div>
+          <label for="cementTileConsumption" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Yapıştırıcı Tüketimi (kg/m²)</label>
+          <!-- Seçime göre önerilen başlangıç değerleri; kullanıcı düzenleyebilir -->
+          <input id="cementTileConsumption" type="text" inputmode="decimal" value="2,5"
+            data-consumption-tek-6="2.5" data-consumption-tek-8="3.5"
+            data-consumption-tek-10="4.5" data-consumption-tek-12="5.5"
+            data-consumption-cift-6="4" data-consumption-cift-8="5"
+            data-consumption-cift-10="6" data-consumption-cift-12="7"
+            class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="cementTileBagWeight" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Torba Ağırlığı (kg)</label>
+          <input id="cementTileBagWeight" type="text" inputmode="decimal" value="25" class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+        <div>
+          <label for="cementTileWasteRate" class="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Fire Oranı (%)</label>
+          <input id="cementTileWasteRate" type="text" inputmode="decimal" value="0" class="w-full px-3 py-2.5 rounded-xl text-sm">
+        </div>
+      </div>
+      <p class="text-[11px] text-[var(--text-muted)]">Tüketim, tarak ölçüsü ve uygulama şekline göre önerilir; ürün etiketine göre değiştirebilirsiniz.</p>
+    </div>
+
+    <button id="cementSubmitButton" type="button"
+      class="w-full py-3 bg-[var(--accent)] hover:opacity-90 text-white font-bold rounded-xl text-sm shadow-md">
+      Hesapla ve Kaydet
+    </button>
+  </div>
+
+  <!-- Hesaplama sonucu -->
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
+    <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Hesaplama Sonucu</h3>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="text-[var(--text-muted)]">İş türü</span>
+      <strong id="cementResultJobType" class="font-bold text-[var(--text-main)]">-</strong>
+    </div>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span id="cementResultQuantityLabel" class="text-[var(--text-muted)]">Hesaplanan miktar</span>
+      <strong id="cementResultQuantity" class="font-bold text-[var(--text-main)]">0,00</strong>
+    </div>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="text-[var(--text-muted)]">Net malzeme</span>
+      <strong id="cementResultNet" class="font-bold text-[var(--text-main)]">0,00 kg</strong>
+    </div>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="text-[var(--text-muted)]">Fire</span>
+      <strong id="cementResultWaste" class="font-bold text-amber-500">0,00 kg</strong>
+    </div>
+    <div class="flex items-center justify-between gap-3 pt-3 border-t border-[var(--border-color)] text-sm">
+      <span class="font-bold text-[var(--text-main)]">Toplam malzeme</span>
+      <strong id="cementResultTotal" class="text-base font-black text-[var(--accent)]">0,00 kg</strong>
+    </div>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="text-[var(--text-muted)]">Torba adedi</span>
+      <strong id="cementResultBags" class="font-bold text-[var(--text-main)]">0 torba</strong>
+    </div>
+  </div>
+
+  <!-- Toplam çimento (şap, tuğla duvar harcı, sıva) -->
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
+    <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Toplam Çimento</h3>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="text-[var(--text-muted)]">Şap</span>
+      <strong id="cementTotalSap" class="font-bold text-[var(--text-main)]">0,00 kg</strong>
+    </div>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="text-[var(--text-muted)]">Duvar harcı (tuğla)</span>
+      <strong id="cementTotalWall" class="font-bold text-[var(--text-main)]">0,00 kg</strong>
+    </div>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="text-[var(--text-muted)]">Sıva</span>
+      <strong id="cementTotalPlaster" class="font-bold text-[var(--text-main)]">0,00 kg</strong>
+    </div>
+    <div class="flex items-center justify-between gap-3 pt-3 border-t border-[var(--border-color)] text-sm">
+      <span class="font-bold text-[var(--text-main)]">Toplam çimento</span>
+      <strong id="cementTotalAll" class="text-base font-black text-[var(--accent)]">0,00 kg</strong>
+    </div>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="text-[var(--text-muted)]">Torba adedi (50 kg)</span>
+      <strong id="cementTotalBags" class="font-bold text-[var(--text-main)]">0 torba</strong>
+    </div>
+  </div>
+
+  <!-- Toplam gazbeton yapıştırıcısı (çimentodan ayrı) -->
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
+    <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Toplam Gazbeton Yapıştırıcısı</h3>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="font-bold text-[var(--text-main)]">Toplam yapıştırıcı</span>
+      <strong id="cementTotalGasAdhesive" class="text-base font-black text-[var(--accent)]">0,00 kg</strong>
+    </div>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="text-[var(--text-muted)]">Torba adedi</span>
+      <strong id="cementTotalGasBags" class="font-bold text-[var(--text-main)]">0 torba</strong>
+    </div>
+  </div>
+
+  <!-- Toplam seramik yapıştırıcısı -->
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
+    <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Toplam Seramik Yapıştırıcısı</h3>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="font-bold text-[var(--text-main)]">Toplam yapıştırıcı</span>
+      <strong id="cementTotalTileAdhesive" class="text-base font-black text-[var(--accent)]">0,00 kg</strong>
+    </div>
+    <div class="flex items-center justify-between gap-3 text-sm">
+      <span class="text-[var(--text-muted)]">Torba adedi</span>
+      <strong id="cementTotalTileBags" class="font-bold text-[var(--text-main)]">0 torba</strong>
+    </div>
+  </div>
+
+  <!-- 📋 ÇİMENTO HESABI: KAYITLI HESAPLAMALAR -->
+  <div class="theme-card rounded-2xl p-4 border border-[var(--border-color)] space-y-3">
+    <div class="flex items-center justify-between gap-2">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Kayıtlı Hesaplamalar</h3>
+      <span id="cementHistoryCount"
+        class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/20">
+        0 Kayıt
+      </span>
+    </div>
+    <div id="cementHistoryList" class="space-y-2">
+      <p id="cementHistoryEmpty" class="text-xs text-[var(--text-muted)] italic text-center py-3">
+        Henüz hesaplama kaydı yok.
+      </p>
+    </div>
+  </div>
 </div>
 
        <!-- 📊 SEKMESİ: GRAFİK VE ANALİZ -->
