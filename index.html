@@ -8633,10 +8633,11 @@ function isValidModuleBackupValue(key, rawValue) {
     return false;
   }
 
-  if (
-    key === 'insaTakip_planningMaterials' ||
-    key === 'insaTakip_agendaEntries'
-  ) {
+   if (
+  key === 'insaTakip_planningMaterials' ||
+  key === 'insaTakip_agendaEntries' ||
+  key === 'insaTakip_masonryCalculations'
+){
     return Array.isArray(parsedValue) &&
       parsedValue.every(item =>
         item && typeof item === 'object' && !Array.isArray(item)
@@ -15763,6 +15764,1142 @@ fields.floor.addEventListener('change', () => {
   window.resetRebarCalculatorData = resetRebarCalculatorData;
   window[INITIALIZED_FLAG] = true;
 })();
+
+// ==========================================
+// TUĞLA&GAZBETON HESABI — BAĞIMSIZ MODÜL
+// ==========================================
+
+
+
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'insaTakip_masonryCalculations';
+  const INITIALIZED_FLAG = '__santiyeProMasonryCalculatorInitialized';
+  const LOCK_KEY = 'insaTakip_masonryCalculatorLocked';
+  const CORRUPT_BACKUP_PREFIX = 'insaTakipCorrupt_masonryCalculations_';
+
+  if (window[INITIALIZED_FLAG]) return;
+
+  const fields = {
+    material: document.getElementById('masonryMaterial'),
+    product: document.getElementById('masonryProduct'),
+    orientation: document.getElementById('masonryOrientation'),
+    floor: document.getElementById('masonryFloor'),
+    wallLength: document.getElementById('masonryWallLength'),
+    wallHeight: document.getElementById('masonryWallHeight'),
+    doorRows: document.getElementById('masonryDoorRows'),
+    windowRows: document.getElementById('masonryWindowRows'),
+    doorTemplate: document.getElementById('masonryDoorRowTemplate'),
+    windowTemplate: document.getElementById('masonryWindowRowTemplate'),
+    addDoor: document.getElementById('masonryAddDoor'),
+    addWindow: document.getElementById('masonryAddWindow'),
+    wasteRate: document.getElementById('masonryWasteRate'),
+    submitButton: document.getElementById('masonrySubmitButton'),
+    cancelEdit: document.getElementById('masonryCancelEdit'),
+    floorNetArea: document.getElementById('masonryFloorNetArea'),
+    projectNetArea: document.getElementById('masonryProjectNetArea'),
+    floorGroups: document.getElementById('masonryFloorGroups'),
+    projectGroups: document.getElementById('masonryProjectGroups'),
+    historyCount: document.getElementById('masonryHistoryCount'),
+    historyList: document.getElementById('masonryHistoryList')
+  };
+
+  const requiredFields = Object.values(fields);
+
+  if (requiredFields.some(field => !field)) {
+    console.error('Tuğla & Gazbeton: Gerekli HTML alanları bulunamadı.');
+    return;
+  }
+
+  const VALID_FLOORS = [
+    'Temel',
+    'Bodrum Kat',
+    'Zemin Kat',
+    'Normal Kat',
+    'Çatı Katı'
+  ];
+
+  const VALID_PRODUCTS = {
+    Tuğla: ['19x19x8.5', '19x19x13.5'],
+    Gazbeton: [
+      '60x25x8.5',
+      '60x25x10',
+      '60x25x12.5',
+      '60x25x13.5',
+      '60x25x15',
+      '60x25x20'
+    ]
+  };
+
+  let calculations = [];
+  let editingCalculationId = null;
+  let storageReadBlocked = false;
+  let storageError = null;
+  let resetSnapshot = null;
+
+  function notify(message, type = 'info') {
+    if (typeof window.showToast === 'function') {
+      window.showToast(message, type);
+    } else if (typeof window.notify === 'function') {
+      window.notify(message, type);
+    } else {
+      console.log(message);
+    }
+  }
+
+  function parseNumber(value) {
+    if (typeof value !== 'string' && typeof value !== 'number') {
+      return NaN;
+    }
+
+    let text = String(value).trim();
+
+    if (!text) return NaN;
+
+    text = text.replace(/\s/g, '');
+
+    if (text.includes(',') && text.includes('.')) {
+      text = text.replace(/\./g, '').replace(',', '.');
+    } else if (text.includes(',')) {
+      text = text.replace(',', '.');
+    }
+
+    return Number(text);
+  }
+
+  function formatNumber(value, decimals = 2) {
+    return Number(value).toLocaleString('tr-TR', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    });
+  }
+
+  function createId() {
+    if (
+      window.crypto &&
+      typeof window.crypto.randomUUID === 'function'
+    ) {
+      return window.crypto.randomUUID();
+    }
+
+    return 'masonry_' + Date.now() + '_' +
+      Math.random().toString(36).slice(2, 11);
+  }
+
+  function isPlainObject(value) {
+    return value !== null &&
+      typeof value === 'object' &&
+      !Array.isArray(value);
+  }
+
+  function isValidOpening(opening) {
+    return isPlainObject(opening) &&
+      Number.isFinite(opening.width) &&
+      Number.isFinite(opening.height) &&
+      opening.width > 0 &&
+      opening.height > 0;
+  }
+
+  function isValidCalculation(record) {
+    if (!isPlainObject(record)) return false;
+
+    if (
+      typeof record.id !== 'string' ||
+      !record.id ||
+      !VALID_FLOORS.includes(record.floor) ||
+      !Object.prototype.hasOwnProperty.call(
+        VALID_PRODUCTS,
+        record.material
+      ) ||
+      !VALID_PRODUCTS[record.material].includes(record.product)
+    ) {
+      return false;
+    }
+
+    if (
+      record.orientation !== 'Dikey' &&
+      record.orientation !== 'Yatay'
+    ) {
+      return false;
+    }
+
+    const numericFields = [
+      'wallLength',
+      'wallHeight',
+      'wasteRate',
+      'grossArea',
+      'openingArea',
+      'netArea',
+      'unitFaceArea',
+      'basePieces',
+      'wastePieces',
+      'totalPieces'
+    ];
+
+    if (
+      numericFields.some(key =>
+        !Number.isFinite(record[key]) || record[key] < 0
+      )
+    ) {
+      return false;
+    }
+
+    if (
+      record.wallLength <= 0 ||
+      record.wallHeight <= 0 ||
+      record.netArea <= 0 ||
+      record.unitFaceArea <= 0 ||
+      record.wasteRate > 100 ||
+      record.netArea > record.grossArea ||
+      !Array.isArray(record.doors) ||
+      !Array.isArray(record.windows)
+    ) {
+      return false;
+    }
+
+    return record.doors.every(isValidOpening) &&
+      record.windows.every(isValidOpening);
+  }
+
+  function validateRecords(value) {
+    return Array.isArray(value) &&
+      value.length <= 10000 &&
+      value.every(isValidCalculation) &&
+      new Set(value.map(item => item.id)).size === value.length;
+  }
+
+  function isLocked() {
+    try {
+      return localStorage.getItem(LOCK_KEY) === 'true' ||
+        sessionStorage.getItem(LOCK_KEY) === 'true';
+    } catch (error) {
+      storageReadBlocked = true;
+      return true;
+    }
+  }
+
+  function persistLock(reason) {
+    storageReadBlocked = true;
+    storageError = reason || 'Veri güvenliği kilidi etkin.';
+
+    let localVerified = false;
+    let sessionVerified = false;
+
+    try {
+      localStorage.setItem(LOCK_KEY, 'true');
+      localVerified = localStorage.getItem(LOCK_KEY) === 'true';
+    } catch (error) {
+      console.error('Tuğla & Gazbeton kalıcı kilit hatası:', error);
+    }
+
+    try {
+      sessionStorage.setItem(LOCK_KEY, 'true');
+      sessionVerified = sessionStorage.getItem(LOCK_KEY) === 'true';
+    } catch (error) {
+      console.error('Tuğla & Gazbeton oturum kilit hatası:', error);
+    }
+
+    updateLockUI();
+
+    return localVerified || sessionVerified;
+  }
+
+  function clearLock() {
+    try {
+      localStorage.removeItem(LOCK_KEY);
+      sessionStorage.removeItem(LOCK_KEY);
+
+      return localStorage.getItem(LOCK_KEY) === null &&
+        sessionStorage.getItem(LOCK_KEY) === null;
+    } catch (error) {
+      console.error('Tuğla & Gazbeton kilit kaldırma hatası:', error);
+      return false;
+    }
+  }
+
+  function updateLockUI() {
+    const locked = storageReadBlocked || isLocked();
+
+    const controls = [
+      fields.material,
+      fields.product,
+      fields.orientation,
+      fields.wallLength,
+      fields.wallHeight,
+      fields.wasteRate,
+      fields.addDoor,
+      fields.addWindow,
+      fields.submitButton,
+      fields.cancelEdit
+    ];
+
+    controls.forEach(control => {
+      control.disabled = locked;
+    });
+
+    [
+      fields.doorRows,
+      fields.windowRows
+    ].forEach(container => {
+      container.querySelectorAll('input, button').forEach(control => {
+        control.disabled = locked;
+      });
+    });
+
+    fields.historyList.querySelectorAll('button').forEach(button => {
+      button.disabled = locked;
+    });
+
+    fields.floor.disabled = false;
+  }
+
+  function saveRecords(nextRecords) {
+    if (storageReadBlocked || isLocked()) {
+      notify('Tuğla & Gazbeton kayıtları güvenlik kilidinde.', 'error');
+      return false;
+    }
+
+    if (!validateRecords(nextRecords)) {
+      notify('Kayıt doğrulaması başarısız. Veriler değiştirilmedi.', 'error');
+      return false;
+    }
+
+    let previousRaw;
+
+    try {
+      previousRaw = localStorage.getItem(STORAGE_KEY);
+
+      const serialized = JSON.stringify(nextRecords);
+
+      if (typeof serialized !== 'string') {
+        throw new Error('JSON_SERIALIZATION_FAILED');
+      }
+
+      localStorage.setItem(STORAGE_KEY, serialized);
+
+      if (localStorage.getItem(STORAGE_KEY) !== serialized) {
+        throw new Error('WRITE_VERIFICATION_FAILED');
+      }
+
+      calculations = nextRecords;
+      return true;
+
+    } catch (error) {
+      console.error('Tuğla & Gazbeton kayıt hatası:', error);
+
+      let rollbackVerified = false;
+
+      try {
+        if (previousRaw === null) {
+          localStorage.removeItem(STORAGE_KEY);
+        } else {
+          localStorage.setItem(STORAGE_KEY, previousRaw);
+        }
+
+        rollbackVerified =
+          localStorage.getItem(STORAGE_KEY) === previousRaw;
+
+      } catch (rollbackError) {
+        console.error(
+          'Tuğla & Gazbeton rollback hatası:',
+          rollbackError
+        );
+      }
+
+      if (!rollbackVerified) {
+        persistLock(
+          'Kayıt işlemi başarısız oldu ve eski veriler doğrulanamadı.'
+        );
+      }
+
+      notify(
+        rollbackVerified
+          ? 'Kayıt yapılamadı. Eski kayıtlar korundu.'
+          : 'Kritik hata: Veri güvenliği kilidi etkinleştirildi.',
+        'error'
+      );
+
+      return false;
+    }
+  }
+
+  function loadCalculations() {
+    if (isLocked()) {
+      storageReadBlocked = true;
+      storageError = 'Tuğla & Gazbeton güvenlik kilidi etkin.';
+      calculations = [];
+      updateLockUI();
+      return false;
+    }
+
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+
+      if (raw === null) {
+        calculations = [];
+        return true;
+      }
+
+      const parsed = JSON.parse(raw);
+
+      if (!validateRecords(parsed)) {
+        throw new Error('INVALID_MASONRY_DATA');
+      }
+
+      calculations = parsed;
+      return true;
+
+    } catch (error) {
+      console.error('Tuğla & Gazbeton veri okuma hatası:', error);
+
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+
+        if (raw !== null) {
+          const backupKey =
+            CORRUPT_BACKUP_PREFIX + Date.now();
+
+          localStorage.setItem(backupKey, raw);
+
+          if (localStorage.getItem(backupKey) !== raw) {
+            throw new Error('CORRUPT_BACKUP_VERIFY_FAILED');
+          }
+        }
+      } catch (backupError) {
+        console.error(
+          'Bozuk veri yedekleme hatası:',
+          backupError
+        );
+      }
+
+      persistLock(
+        'Kayıtlar okunamadı veya geçersiz formatta. Veri koruma kilidi etkin.'
+      );
+
+      calculations = [];
+      return false;
+    }
+  }
+
+  
+function getFaceArea(material, product, orientation) {
+  // 1 cm derz payı dahil hesaplama
+
+  if (material === 'Gazbeton') {
+    return 0.61 * 0.26;
+  }
+
+  if (product === '19x19x8.5') {
+    return 0.20 * 0.20;
+  }
+
+  if (product === '19x19x13.5') {
+    return orientation === 'Yatay'
+      ? 0.20 * 0.145
+      : 0.20 * 0.20;
+  }
+
+  return NaN;
+}
+
+
+  function updateProductOptions() {
+    const material = fields.material.value;
+    const allowedProducts = VALID_PRODUCTS[material] || [];
+
+    Array.from(fields.product.options).forEach(option => {
+      option.hidden = !allowedProducts.includes(option.value);
+      option.disabled = !allowedProducts.includes(option.value);
+    });
+
+    if (!allowedProducts.includes(fields.product.value)) {
+      fields.product.value = allowedProducts[0] || '';
+    }
+
+    updateOrientation();
+  }
+
+  function updateOrientation() {
+    const needsOrientation =
+      fields.material.value === 'Tuğla' &&
+      fields.product.value === '19x19x13.5';
+
+    if (!needsOrientation) {
+      fields.orientation.value = 'Dikey';
+    }
+
+    fields.orientation.disabled =
+      storageReadBlocked || isLocked() || !needsOrientation;
+  }
+
+  function addOpeningRow(type, data = null) {
+    if (storageReadBlocked || isLocked()) return;
+
+    const isDoor = type === 'door';
+    const container = isDoor ? fields.doorRows : fields.windowRows;
+    const template = isDoor
+      ? fields.doorTemplate
+      : fields.windowTemplate;
+
+    if (container.children.length >= 100) {
+      notify('En fazla 100 açıklık satırı ekleyebilirsiniz.', 'error');
+      return;
+    }
+
+    const fragment = template.content.cloneNode(true);
+
+    const widthInput = fragment.querySelector(
+      '[data-masonry-opening-width]'
+    );
+
+    const heightInput = fragment.querySelector(
+      '[data-masonry-opening-height]'
+    );
+
+    if (data) {
+      widthInput.value = String(data.width);
+      heightInput.value = String(data.height);
+    }
+
+    container.appendChild(fragment);
+    updateLockUI();
+  }
+
+  function getOpeningValues(container, type) {
+    const result = [];
+
+    const rows = Array.from(container.children);
+
+    for (const row of rows) {
+      const widthInput = row.querySelector(
+        '[data-masonry-opening-width]'
+      );
+
+      const heightInput = row.querySelector(
+        '[data-masonry-opening-height]'
+      );
+
+      const widthText = widthInput.value.trim();
+      const heightText = heightInput.value.trim();
+
+      if (!widthText && !heightText) continue;
+
+      const width = parseNumber(widthText);
+      const height = parseNumber(heightText);
+
+      if (
+        !Number.isFinite(width) ||
+        !Number.isFinite(height) ||
+        width <= 0 ||
+        height <= 0
+      ) {
+        throw new Error(
+          type + ' genişliği ve yüksekliği geçerli olmalıdır.'
+        );
+      }
+
+      result.push({ width, height });
+    }
+
+    return result;
+  }
+
+  function calculateAndSave() {
+    if (storageReadBlocked || isLocked()) {
+      notify('Güvenlik kilidi nedeniyle hesaplama yapılamıyor.', 'error');
+      return;
+    }
+
+    try {
+      const material = fields.material.value;
+      const product = fields.product.value;
+      const floor = fields.floor.value;
+      const orientation = fields.orientation.value;
+
+      const wallLength = parseNumber(fields.wallLength.value);
+      const wallHeight = parseNumber(fields.wallHeight.value);
+      const wasteRate = parseNumber(fields.wasteRate.value);
+
+      if (!VALID_FLOORS.includes(floor)) {
+        throw new Error('Geçerli bir kat seçin.');
+      }
+
+      if (
+        !Object.prototype.hasOwnProperty.call(
+          VALID_PRODUCTS,
+          material
+        ) ||
+        !VALID_PRODUCTS[material].includes(product)
+      ) {
+        throw new Error('Geçerli bir malzeme ve ürün seçin.');
+      }
+
+      if (
+        !Number.isFinite(wallLength) ||
+        !Number.isFinite(wallHeight) ||
+        wallLength <= 0 ||
+        wallHeight <= 0
+      ) {
+        throw new Error('Duvar uzunluğu ve yüksekliği sıfırdan büyük olmalıdır.');
+      }
+
+      if (
+        !Number.isFinite(wasteRate) ||
+        wasteRate < 0 ||
+        wasteRate > 100
+      ) {
+        throw new Error('Fire oranı 0 ile 100 arasında olmalıdır.');
+      }
+
+      const doors = getOpeningValues(fields.doorRows, 'Kapı');
+      const windows = getOpeningValues(fields.windowRows, 'Pencere');
+
+      const grossArea = wallLength * wallHeight;
+
+      const allOpenings = [...doors, ...windows];
+
+      for (const opening of allOpenings) {
+        if (
+          opening.width > wallLength ||
+          opening.height > wallHeight
+        ) {
+          throw new Error(
+            'Kapı veya pencere ölçüleri duvar ölçülerini aşamaz.'
+          );
+        }
+      }
+
+      const openingArea = allOpenings.reduce(
+        (sum, opening) =>
+          sum + opening.width * opening.height,
+        0
+      );
+
+      if (openingArea >= grossArea) {
+        throw new Error(
+          'Kapı ve pencere açıklıkları toplamı duvar alanından küçük olmalıdır.'
+        );
+      }
+
+      const netArea = grossArea - openingArea;
+
+      const unitFaceArea = getFaceArea(
+        material,
+        product,
+        orientation
+      );
+
+      if (
+        !Number.isFinite(unitFaceArea) ||
+        unitFaceArea <= 0
+      ) {
+        throw new Error('Ürünün hesaplama yüzey alanı geçersiz.');
+      }
+
+      const basePieces = Math.ceil(netArea / unitFaceArea);
+
+      const totalPieces = Math.ceil(
+        (netArea / unitFaceArea) *
+        (1 + wasteRate / 100)
+      );
+
+      const wastePieces = totalPieces - basePieces;
+
+      const existing = editingCalculationId
+        ? calculations.find(item => item.id === editingCalculationId)
+        : null;
+
+      const record = {
+        id: existing ? existing.id : createId(),
+        createdAt: existing
+          ? existing.createdAt
+          : new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+
+        floor,
+        material,
+        product,
+        orientation:
+          material === 'Tuğla' && product === '19x19x13.5'
+            ? orientation
+            : 'Dikey',
+
+        wallLength,
+        wallHeight,
+        doors,
+        windows,
+        wasteRate,
+
+        grossArea,
+        openingArea,
+        netArea,
+        unitFaceArea,
+        basePieces,
+        wastePieces,
+        totalPieces
+      };
+
+      const nextRecords = existing
+        ? calculations.map(item =>
+            item.id === record.id ? record : item
+          )
+        : [...calculations, record];
+
+      if (!saveRecords(nextRecords)) return;
+
+      editingCalculationId = null;
+      resetForm();
+      renderMasonryCalculator();
+
+      notify(
+        existing
+          ? 'Hesaplama kaydı güncellendi.'
+          : 'Hesaplama başarıyla kaydedildi.',
+        'success'
+      );
+
+    } catch (error) {
+      notify(error.message || 'Hesaplama sırasında hata oluştu.', 'error');
+    }
+  }
+
+  function resetForm() {
+    fields.material.value = 'Tuğla';
+    updateProductOptions();
+
+    fields.product.value = '19x19x8.5';
+    fields.orientation.value = 'Dikey';
+    fields.floor.value = 'Temel';
+
+    fields.wallLength.value = '';
+    fields.wallHeight.value = '';
+    fields.wasteRate.value = '0';
+
+    fields.doorRows.replaceChildren();
+    fields.windowRows.replaceChildren();
+
+    fields.submitButton.textContent = 'Hesapla ve Kaydet';
+    fields.cancelEdit.hidden = true;
+
+    updateOrientation();
+    updateLockUI();
+  }
+
+  function clearEditState() {
+    editingCalculationId = null;
+    fields.submitButton.textContent = 'Hesapla ve Kaydet';
+    fields.cancelEdit.hidden = true;
+  }
+
+  function editCalculation(id) {
+    if (storageReadBlocked || isLocked()) return;
+
+    const record = calculations.find(item => item.id === id);
+
+    if (!record) {
+      notify('Düzenlenecek kayıt bulunamadı.', 'error');
+      return;
+    }
+
+    editingCalculationId = id;
+
+    fields.material.value = record.material;
+    updateProductOptions();
+
+    fields.product.value = record.product;
+    updateOrientation();
+
+    fields.orientation.value = record.orientation;
+    fields.floor.value = record.floor;
+
+    fields.wallLength.value = String(record.wallLength);
+    fields.wallHeight.value = String(record.wallHeight);
+    fields.wasteRate.value = String(record.wasteRate);
+
+    fields.doorRows.replaceChildren();
+    fields.windowRows.replaceChildren();
+
+    record.doors.forEach(item => addOpeningRow('door', item));
+    record.windows.forEach(item => addOpeningRow('window', item));
+
+    fields.submitButton.textContent = 'Değişiklikleri Kaydet';
+    fields.cancelEdit.hidden = false;
+
+    updateLockUI();
+
+    fields.material.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center'
+    });
+  }
+
+  function deleteCalculation(id) {
+    if (storageReadBlocked || isLocked()) return;
+
+    const record = calculations.find(item => item.id === id);
+
+    if (!record) {
+      notify('Silinecek kayıt bulunamadı.', 'error');
+      return;
+    }
+
+    if (!confirm('Bu hesaplama kaydını silmek istiyor musunuz?')) {
+      return;
+    }
+
+    const nextRecords = calculations.filter(item => item.id !== id);
+
+    if (!saveRecords(nextRecords)) return;
+
+    if (editingCalculationId === id) {
+      clearEditState();
+      resetForm();
+    }
+
+    renderMasonryCalculator();
+    notify('Hesaplama kaydı silindi.', 'success');
+  }
+
+  function appendGroupRow(container, label, pieces) {
+    const row = document.createElement('div');
+    row.className =
+      'flex items-center justify-between gap-3 text-sm py-1';
+
+    const name = document.createElement('span');
+    name.className = 'text-[var(--text-muted)]';
+    name.textContent = label;
+
+    const amount = document.createElement('strong');
+    amount.className = 'font-bold text-[var(--text-main)]';
+    amount.textContent =
+      pieces.toLocaleString('tr-TR') + ' adet';
+
+    row.append(name, amount);
+    container.appendChild(row);
+  }
+
+  function groupCalculations(records) {
+    const groups = new Map();
+
+    records.forEach(record => {
+      const orientation =
+        record.material === 'Tuğla' &&
+        record.product === '19x19x13.5'
+          ? record.orientation
+          : '';
+
+      const key = [
+        record.material,
+        record.product,
+        orientation
+      ].join('|');
+
+      if (!groups.has(key)) {
+        groups.set(key, {
+          material: record.material,
+          product: record.product,
+          orientation,
+          pieces: 0
+        });
+      }
+
+      groups.get(key).pieces += record.totalPieces;
+    });
+
+    return Array.from(groups.values());
+  }
+
+  function renderGroups(container, records) {
+    container.replaceChildren();
+
+    if (!records.length) {
+      const empty = document.createElement('p');
+      empty.className =
+        'text-xs text-[var(--text-muted)] italic py-2';
+      empty.textContent = 'Henüz hesaplama kaydı yok.';
+      container.appendChild(empty);
+      return;
+    }
+
+    groupCalculations(records).forEach(group => {
+      const label = [
+        group.material,
+        group.product.replaceAll('x', '×') + ' cm',
+        group.orientation ? '(' + group.orientation + ')' : ''
+      ].filter(Boolean).join(' ');
+
+      appendGroupRow(container, label, group.pieces);
+    });
+  }
+
+  function renderTotals() {
+    const selectedFloor = fields.floor.value;
+
+    const floorRecords = calculations.filter(
+      item => item.floor === selectedFloor
+    );
+
+    const floorArea = floorRecords.reduce(
+      (sum, item) => sum + item.netArea,
+      0
+    );
+
+    const projectArea = calculations.reduce(
+      (sum, item) => sum + item.netArea,
+      0
+    );
+
+    fields.floorNetArea.textContent =
+      formatNumber(floorArea) + ' m²';
+
+    fields.projectNetArea.textContent =
+      formatNumber(projectArea) + ' m²';
+
+    renderGroups(fields.floorGroups, floorRecords);
+    renderGroups(fields.projectGroups, calculations);
+  }
+
+  function renderHistory() {
+    fields.historyList.replaceChildren();
+
+    fields.historyCount.textContent =
+      calculations.length.toLocaleString('tr-TR') + ' Kayıt';
+
+    if (!calculations.length) {
+      const empty = document.createElement('p');
+      empty.id = 'masonryHistoryEmpty';
+      empty.className =
+        'text-xs text-[var(--text-muted)] italic text-center py-3';
+      empty.textContent = 'Henüz hesaplama kaydı yok.';
+      fields.historyList.appendChild(empty);
+      return;
+    }
+
+    const sorted = [...calculations].sort(
+      (a, b) =>
+        new Date(b.updatedAt || b.createdAt) -
+        new Date(a.updatedAt || a.createdAt)
+    );
+
+    sorted.forEach(record => {
+      const card = document.createElement('div');
+
+      card.className =
+        'rounded-xl border border-[var(--border-color)] p-3 space-y-2';
+
+      const heading = document.createElement('div');
+      heading.className =
+        'flex items-start justify-between gap-2';
+
+      const title = document.createElement('strong');
+      title.className = 'text-sm text-[var(--text-main)]';
+
+      title.textContent =
+        record.floor + ' · ' +
+        record.material + ' · ' +
+        record.product.replaceAll('x', '×') + ' cm' +
+        (
+          record.material === 'Tuğla' &&
+          record.product === '19x19x13.5'
+            ? ' · ' + record.orientation
+            : ''
+        );
+
+      heading.appendChild(title);
+
+      const details = document.createElement('p');
+      details.className =
+        'text-xs text-[var(--text-muted)]';
+
+      details.textContent =
+        'Net alan: ' + formatNumber(record.netArea) +
+        ' m² · Fire: %' + formatNumber(record.wasteRate) +
+        ' · ' + record.totalPieces.toLocaleString('tr-TR') +
+        ' adet';
+
+      const actions = document.createElement('div');
+      actions.className = 'flex gap-2 pt-1';
+
+      const editButton = document.createElement('button');
+      editButton.type = 'button';
+      editButton.textContent = 'Düzenle';
+      editButton.className =
+        'px-3 py-1.5 rounded-lg text-xs font-bold border border-[var(--accent)]/30 text-[var(--accent)]';
+
+      editButton.addEventListener('click', () => {
+        editCalculation(record.id);
+      });
+
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.textContent = 'Sil';
+      deleteButton.className =
+        'px-3 py-1.5 rounded-lg text-xs font-bold border border-red-400/40 text-red-500';
+
+      deleteButton.addEventListener('click', () => {
+        deleteCalculation(record.id);
+      });
+
+      actions.append(editButton, deleteButton);
+      card.append(heading, details, actions);
+      fields.historyList.appendChild(card);
+    });
+
+    updateLockUI();
+  }
+
+  function renderMasonryCalculator() {
+    renderTotals();
+    renderHistory();
+    updateLockUI();
+  }
+
+  function resetMasonryCalculatorData() {
+    if (storageReadBlocked || isLocked()) {
+      notify(
+        'Tuğla & Gazbeton güvenlik kilidi etkin. Sıfırlama yapılamadı.',
+        'error'
+      );
+      return false;
+    }
+
+    try {
+      const previousRaw = localStorage.getItem(STORAGE_KEY);
+
+      resetSnapshot = {
+        exists: previousRaw !== null,
+        value: previousRaw
+      };
+
+      localStorage.removeItem(STORAGE_KEY);
+
+      if (localStorage.getItem(STORAGE_KEY) !== null) {
+        throw new Error('MASONRY_RESET_VERIFY_FAILED');
+      }
+
+      calculations = [];
+      editingCalculationId = null;
+      storageReadBlocked = false;
+      storageError = null;
+
+      resetForm();
+      renderMasonryCalculator();
+
+      return true;
+
+    } catch (error) {
+      console.error('Tuğla & Gazbeton sıfırlama hatası:', error);
+      return false;
+    }
+  }
+
+  function recoverMasonryCalculatorData() {
+    if (!resetSnapshot) {
+      console.error('Tuğla & Gazbeton geri alma yedeği bulunamadı.');
+      return false;
+    }
+
+    try {
+      if (resetSnapshot.exists) {
+        localStorage.setItem(STORAGE_KEY, resetSnapshot.value);
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+
+      const currentRaw = localStorage.getItem(STORAGE_KEY);
+
+      if (
+        resetSnapshot.exists
+          ? currentRaw !== resetSnapshot.value
+          : currentRaw !== null
+      ) {
+        throw new Error('MASONRY_RECOVERY_VERIFY_FAILED');
+      }
+
+      const restoredRecords = resetSnapshot.exists
+        ? JSON.parse(resetSnapshot.value)
+        : [];
+
+      if (!validateRecords(restoredRecords)) {
+        throw new Error('MASONRY_RECOVERY_INVALID_DATA');
+      }
+
+      calculations = restoredRecords;
+      editingCalculationId = null;
+      storageReadBlocked = false;
+      storageError = null;
+
+      if (!clearLock()) {
+        throw new Error('MASONRY_UNLOCK_VERIFY_FAILED');
+      }
+
+      resetSnapshot = null;
+
+      resetForm();
+      renderMasonryCalculator();
+
+      return true;
+
+    } catch (error) {
+      console.error('Tuğla & Gazbeton kurtarma hatası:', error);
+
+      persistLock(
+        'Geri yükleme doğrulanamadı. Veri güvenliği kilidi etkin.'
+      );
+
+      return false;
+    }
+  }
+
+  fields.material.addEventListener('change', updateProductOptions);
+  fields.product.addEventListener('change', updateOrientation);
+
+  fields.addDoor.addEventListener('click', () => {
+    addOpeningRow('door');
+  });
+
+  fields.addWindow.addEventListener('click', () => {
+    addOpeningRow('window');
+  });
+
+  function handleOpeningRemoval(event) {
+    const button = event.target.closest(
+      '[data-masonry-remove-opening]'
+    );
+
+    if (!button || storageReadBlocked || isLocked()) return;
+
+    const row = button.closest('div');
+
+    if (row) row.remove();
+  }
+
+  fields.doorRows.addEventListener('click', handleOpeningRemoval);
+  fields.windowRows.addEventListener('click', handleOpeningRemoval);
+
+  fields.submitButton.addEventListener('click', calculateAndSave);
+
+  fields.cancelEdit.addEventListener('click', () => {
+    clearEditState();
+    resetForm();
+    notify('Düzenleme iptal edildi.', 'info');
+  });
+
+  fields.floor.addEventListener('change', renderTotals);
+
+  window.renderMasonryCalculator = renderMasonryCalculator;
+  window.resetMasonryCalculatorData = resetMasonryCalculatorData;
+  window.recoverMasonryCalculatorData = recoverMasonryCalculatorData;
+
+  updateProductOptions();
+  loadCalculations();
+  resetForm();
+  renderMasonryCalculator();
+
+  window[INITIALIZED_FLAG] = true;
+})();
+
 
   </script>
 </body>
