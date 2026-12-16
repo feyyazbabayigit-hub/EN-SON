@@ -9539,277 +9539,7 @@ const moduleKeysToRestore = MODULE_BACKUP_KEYS.filter(key =>
 
 window.handleSystemImport = handleSystemImport;
 
-function resetSystemData() {
-  // 1) Finansal kilit kontrolü (tanımsızsa güvenli tarafta kal)
-  if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
-    showToast('Kritik Hata: Sistem finansal güvenlik kilidi altındadır. Sıfırlama yapılamaz!', 'error');
-    return;
-  }
-
-  // 2) Yedek uyarısı + açık onay
-  const warningConfirmed = confirm(
-  "DİKKAT: Tüm sistem verileri (malzemeler, satın almalar, bütçe hareketleri, cari hesaplar, kategoriler, bütçe planlaması ve simülasyon verileri, ajanda kayıtları ve inşaat ilerlemesi) silinecek.\n\n" +
-   "Bütçe planlaması, ajanda ve inşaat ilerlemesi verileri yedeğe dahildir; ancak eski yedeklerde bulunmayabilir.\n\n" +
-    "Devam etmeden önce mevcut verilerinizin yedeğini indirdiğinizden emin olun. Bu işlem geri alınamaz.\n\n" +
-    "Devam etmek istiyor musunuz? (İptal derseniz işlem durdurulur)"
-  );
-  if (!warningConfirmed) return;
-
-  const typed = prompt("Sıfırlamayı onaylamak için SIFIRLA yazın:");
-  if (typed === null || typed.trim().toUpperCase() !== 'SIFIRLA') {
-    showToast('Sıfırlama iptal edildi.', 'info');
-    return;
-  }
-
-  // Planlama arayüzünü güvenli şekilde yenile
-  const refreshPlanningUI = () => {
-    if (typeof updateBudgetPlanningSummary === 'function') updateBudgetPlanningSummary();
-    if (typeof renderPlanningMaterialsTable === 'function') renderPlanningMaterialsTable();
-    if (typeof renderBudgetSimulationTrackingCards === 'function') renderBudgetSimulationTrackingCards();
-  };
-
-  // 3) İşlem öncesi bellek + localStorage yedeği
-  const resetKeys = [
-    'insaTakip_materials',
-    'insaTakip_purchases',
-    'insaTakip_budget',
-    'insaTakip_categories',
-    'insaTakip_cariList',
-    'insaTakip_theme',
-    'insaTakip_planningMaterials',
-    'insaTakip_planningMainBudget',
-    'insaTakip_concreteCalculations',
-    'insaTakip_rebarCalculations',
-    'insaTakip_masonryCalculations'
-  ];
-  let memoryBackup = null;
-  const storageBackup = {};
-
-  try {
-    memoryBackup = {
-      theme: appData.theme,
-      categories: JSON.parse(JSON.stringify(appData.categoriesData)),
-      materials: JSON.parse(JSON.stringify(materials)),
-      purchases: JSON.parse(JSON.stringify(purchases)),
-      budget: JSON.parse(JSON.stringify(budgetTransactions)),
-      cari: JSON.parse(JSON.stringify(cariList)),
-      activeCariId: typeof activeCariId !== 'undefined' ? activeCariId : null,
-      planningMaterials: JSON.parse(JSON.stringify(planningMaterials)),
-      planningMainBudget: planningMainBudget
-    };
-    resetKeys.forEach(k => {
-      const val = localStorage.getItem(k);
-      storageBackup[k] = { exists: val !== null, value: val };
-    });
-  } catch (backupErr) {
-    console.error('Sıfırlama öncesi yedek alınamadı:', backupErr);
-    showToast('Kritik Hata: Güvenlik yedeği alınamadı, sıfırlama iptal edildi. Veriler değiştirilmedi.', 'error');
-    return;
-  }
-
-  if (
-    !memoryBackup.categories || typeof memoryBackup.categories !== 'object' || Array.isArray(memoryBackup.categories) ||
-    !Array.isArray(memoryBackup.materials) || !Array.isArray(memoryBackup.purchases) ||
-    !Array.isArray(memoryBackup.budget) || !Array.isArray(memoryBackup.cari) ||
-    !Array.isArray(memoryBackup.planningMaterials)
-  ) {
-    showToast('Kritik Hata: Yedek geçersiz formatta, sıfırlama iptal edildi. Veriler değiştirilmedi.', 'error');
-    return;
-  }
-
-  // 4) Sıfırlama (try/catch)
-  try {
-    materials = [];
-    purchases = [];
-    budgetTransactions = [];
-    cariList = [];
-    activeCariId = null;
-    planningMaterials = [];
-    planningMainBudget = 0;
-    appData.categoriesData = JSON.parse(JSON.stringify(defaultCategoriesData)); // güvenli kopya
-    // appData.theme'e dokunulmuyor: tema korunur
-
-    // saveData() planlama anahtarlarını yazmadığı için ayrıca temizleniyor
-    localStorage.removeItem('insaTakip_planningMaterials');
-    localStorage.removeItem('insaTakip_planningMainBudget');
-    localStorage.removeItem('insaTakip_concreteCalculations');
-    localStorage.removeItem('insaTakip_rebarCalculations');
-    if (saveData() !== true) {
-      throw new Error('RESET_SAVE_FAILED');
-    }
-    if (
-  typeof window.resetRebarCalculatorData === 'function' &&
-  window.resetRebarCalculatorData() !== true
-) {
-  throw new Error('REBAR_RESET_FAILED');
-}
-    if (
-  typeof window.resetMasonryCalculatorData !== 'function' ||
-  window.resetMasonryCalculatorData() !== true
-) {
-  throw new Error('MASONRY_RESET_FAILED');
-}
-    
- } catch (err) {
-  console.error('Sistem sıfırlama hatası:', err);
-  let rollbackOk = false;
-
-  try {
-    appData.theme = memoryBackup.theme;
-    appData.categoriesData = memoryBackup.categories;
-    materials = memoryBackup.materials;
-    purchases = memoryBackup.purchases;
-    budgetTransactions = memoryBackup.budget;
-    cariList = memoryBackup.cari;
-    activeCariId = memoryBackup.activeCariId;
-    planningMaterials = memoryBackup.planningMaterials;
-    planningMainBudget = memoryBackup.planningMainBudget;
-
-    for (const key of resetKeys) {
-      const info = storageBackup[key];
-      if (info.exists) {
-        localStorage.setItem(key, info.value);
-      } else {
-        localStorage.removeItem(key);
-      }
-    }
-
-    let verified = true;
-
-    for (const key of resetKeys) {
-      const info = storageBackup[key];
-      const currentValue = localStorage.getItem(key);
-
-      if (
-        info.exists !== (currentValue !== null) ||
-        (info.exists && info.value !== currentValue)
-      ) {
-        verified = false;
-        break;
-      }
-    }
-
-    let masonryRecoveryOk = false;
-
-    if (verified) {
-      if (typeof window.recoverMasonryCalculatorData !== 'function') {
-        throw new Error('MASONRY_RECOVERY_UNAVAILABLE');
-      }
-
-      masonryRecoveryOk =
-        window.recoverMasonryCalculatorData() === true;
-    }
-
-    rollbackOk = verified && masonryRecoveryOk;
-
-  } catch (rollbackErr) {
-    console.error('Sıfırlama rollback hatası:', rollbackErr);
-    rollbackOk = false;
-  }
-
-  if (rollbackOk) {
-    let uiRefreshOk = false;
-
-    try {
-      renderAll();
-      refreshPlanningUI();
-
-      if (typeof window.renderMasonryCalculator !== 'function') {
-        throw new Error('MASONRY_RENDER_UNAVAILABLE');
-      }
-
-      window.renderMasonryCalculator();
-      uiRefreshOk = true;
-
-    } catch (renderErr) {
-      console.error('Rollback sonrası arayüz çizim hatası:', renderErr);
-    }
-
-    if (uiRefreshOk) {
-      showToast(
-        'Sıfırlama başarısız oldu, veriler eski haline döndürüldü.',
-        'error'
-      );
-    } else {
-      showToast(
-        'Veriler geri yüklendi ancak arayüz yenilenemedi. Sayfayı yenileyin.',
-        'error'
-      );
-    }
-
-  } else {
-    financialDataLocked = true;
-
-    let lockPersisted = false;
-
-    try {
-      localStorage.setItem('insaTakip_financialDataLocked', 'true');
-      lockPersisted = true;
-
-    } catch (lockErr) {
-      console.error('localStorage kilit yazımı başarısız:', lockErr);
-
-      try {
-        sessionStorage.setItem('insaTakip_financialDataLocked', 'true');
-        lockPersisted = true;
-
-      } catch (ssErr) {
-        console.error('sessionStorage kilit yazımı başarısız:', ssErr);
-      }
-    }
-
-    showToast(
-      'TEHLİKE: Sıfırlama başarısız oldu veya geri alma doğrulanamadı! Finansal kilit etkinleştirildi. Lütfen manuel yedeğinizi yükleyin.',
-      'error'
-    );
-
-    if (!lockPersisted) {
-      showToast(
-        'KRİTİK HATA: Güvenlik kilidi kalıcı olarak yazılamadı! Sayfayı yenilemeden önce yedeğinizi yükleyin.',
-        'error'
-      );
-    }
-  }
-
-  return;
-}
-  // Ajanda / inşaat ilerlemesi: finansal sıfırlama başarıyla bittikten sonra temizle
-  ['insaTakip_constructionProgress', 'insaTakip_agendaEntries'].forEach(key => {
-    try {
-      localStorage.removeItem(key);
-    } catch (moduleClearErr) {
-      console.error('Modül verisi temizlenemedi:', key, moduleClearErr);
-    }
-  });
-
-  reloadModuleDataFromStorage();
-
-try {
-  if (typeof window.resetConcreteCalculatorData === 'function') {
-    window.resetConcreteCalculatorData();
-  }
-} catch (calcResetErr) {
-  console.error('Hesaplama kayıtları temizlenemedi:', calcResetErr);
-}
-  // Başarılı: veri kaydedildi, arayüz hatası rollback gerektirmez
-try {
-  renderAll();
-  refreshPlanningUI();
-
-  if (typeof window.renderMasonryCalculator !== 'function') {
-    throw new Error('MASONRY_RENDER_UNAVAILABLE');
-  }
-
-  window.renderMasonryCalculator();
-
-} catch (renderErr) {
-  console.error('Sıfırlama sonrası arayüz çizim hatası:', renderErr);
-  showToast('Uyarı: Veriler sıfırlandı ancak arayüz çizilirken hata oluştu. Sayfayı yenileyin.', 'error');
-  return;
-}
-
-showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
-}
+ 
 
       function saveData() {
       const entries = [
@@ -17337,6 +17067,1995 @@ window.recoverMasonryCalculatorData = recoverMasonryCalculatorData;
   renderMasonryCalculator();
 
   window[INITIALIZED_FLAG] = true;
+})();
+
+// ==========================================
+// ÇİMEMTO HESABI — BAĞIMSIZ MODÜL
+// ==========================================
+
+
+
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'insaTakip_cementCalculations';
+  const INITIALIZED_FLAG = '__santiyeProCementCalculatorInitialized';
+  const LOCK_KEY = 'insaTakip_cementCalculatorLocked';
+  const CORRUPT_BACKUP_PREFIX = 'insaTakipCorrupt_cementCalculations_';
+
+  if (window[INITIALIZED_FLAG]) return;
+
+  /* =====================================================
+     1) HTML ALANLARI
+  ===================================================== */
+  const byId = id => document.getElementById(id);
+
+  const root = byId('tab-cement-calculator');
+
+  const fields = {
+    jobType: byId('cementJobType'),
+    submitButton: byId('cementSubmitButton'),
+
+    // Şap
+    sapArea: byId('cementSapArea'),
+    sapThickness: byId('cementSapThickness'),
+    sapDosage: byId('cementSapDosage'),
+    sapWaste: byId('cementSapWasteRate'),
+
+    // Duvar (ortak + tuğla)
+    wallMaterial: byId('cementWallMaterial'),
+    wallArea: byId('cementWallArea'),
+    wallBrick: byId('cementWallBrick'),
+    wallOrientation: byId('cementWallOrientation'),
+    wallJoint: byId('cementWallJointThickness'),
+    wallMortar: byId('cementWallMortarPerM2'),
+    wallDosage: byId('cementWallDosage'),
+    wallWaste: byId('cementWallWasteRate'),
+
+    // Duvar (gazbeton)
+    gasProduct: byId('cementWallGas'),
+    gasConsumption: byId('cementWallGasConsumption'),
+    gasBagWeight: byId('cementWallGasBagWeight'),
+    gasWaste: byId('cementWallGasWasteRate'),
+
+    // Sıva
+    plasterLocation: byId('cementPlasterLocation'),
+    plasterType: byId('cementPlasterType'),
+    plasterArea: byId('cementPlasterArea'),
+    plasterThickness: byId('cementPlasterThickness'),
+    plasterDosage: byId('cementPlasterDosage'),
+    plasterWaste: byId('cementPlasterWasteRate'),
+
+    // Seramik yapıştırıcısı
+    tileComb: byId('cementTileComb'),
+    tileApplication: byId('cementTileApplication'),
+    tileArea: byId('cementTileArea'),
+    tileConsumption: byId('cementTileConsumption'),
+    tileBagWeight: byId('cementTileBagWeight'),
+    tileWaste: byId('cementTileWasteRate'),
+
+    // Hesaplama sonucu
+    resultJobType: byId('cementResultJobType'),
+    resultQuantityLabel: byId('cementResultQuantityLabel'),
+    resultQuantity: byId('cementResultQuantity'),
+    resultNet: byId('cementResultNet'),
+    resultWaste: byId('cementResultWaste'),
+    resultTotal: byId('cementResultTotal'),
+    resultBags: byId('cementResultBags'),
+
+    // Toplamlar
+    totalSap: byId('cementTotalSap'),
+    totalWall: byId('cementTotalWall'),
+    totalPlaster: byId('cementTotalPlaster'),
+    totalAll: byId('cementTotalAll'),
+    totalBags: byId('cementTotalBags'),
+    totalGasAdhesive: byId('cementTotalGasAdhesive'),
+    totalGasBags: byId('cementTotalGasBags'),
+    totalTileAdhesive: byId('cementTotalTileAdhesive'),
+    totalTileBags: byId('cementTotalTileBags'),
+
+    // Kayıtlar
+    historyCount: byId('cementHistoryCount'),
+    historyList: byId('cementHistoryList')
+  };
+
+  if (!root || Object.values(fields).some(field => !field)) {
+    console.error('Çimento Hesabı: Gerekli HTML alanları bulunamadı.');
+    return;
+  }
+
+  const formCard = fields.jobType.closest('.theme-card');
+
+  /* =====================================================
+     2) SABİTLER
+  ===================================================== */
+  const CEMENT_BAG_KG = 50;
+  const DEFAULT_JOINT_MM = 10;
+  const MAX_RECORDS = 10000;
+
+  const LIMITS = {
+    area: 1000000,
+    thicknessCm: 100,
+    dosage: 1500,
+    consumption: 50,
+    bagWeight: 100,
+    jointMm: 50
+  };
+
+  // a × b = duvar yüzü (m), t = duvar kalınlığı (m).
+  // Yön tanımı Tuğla & Gazbeton modülündeki ile aynıdır:
+  // Dikey = 19×19 yüz, kalınlık 13,5 cm
+  // Yatay = 19×13,5 yüz, kalınlık 19 cm
+  const BRICKS = {
+    '19x19x8.5': {
+      Dikey: { a: 0.19, b: 0.19, t: 0.085 }
+    },
+    '19x19x13.5': {
+      Dikey: { a: 0.19, b: 0.19, t: 0.135 },
+      Yatay: { a: 0.19, b: 0.135, t: 0.19 }
+    }
+  };
+
+  const GAS_PRODUCTS = [
+    '60x25x8.5',
+    '60x25x10',
+    '60x25x12.5',
+    '60x25x13.5',
+    '60x25x15',
+    '60x25x20'
+  ];
+
+  const TILE_COMBS = ['6', '8', '10', '12'];
+
+  const KIND_INFO = {
+    sap: {
+      category: 'cement',
+      label: 'Şap'
+    },
+    tugla: {
+      category: 'cement',
+      label: 'Duvar Harcı · Tuğla'
+    },
+    gazbeton: {
+      category: 'gasAdhesive',
+      label: 'Duvar · Gazbeton Yapıştırıcısı'
+    },
+    siva: {
+      category: 'cement',
+      label: 'Sıva'
+    },
+    seramik: {
+      category: 'tileAdhesive',
+      label: 'Seramik Yapıştırıcısı'
+    }
+  };
+
+  /* =====================================================
+     3) DURUM
+  ===================================================== */
+  let calculations = [];
+  let lastResultId = null;
+  let storageReadBlocked = false;
+  let resetSnapshot = null;
+
+  /* =====================================================
+     4) YARDIMCI FONKSİYONLAR
+  ===================================================== */
+  function notify(message, type = 'info') {
+    if (typeof window.showToast === 'function') {
+      window.showToast(message, type);
+    } else if (typeof window.notify === 'function') {
+      window.notify(message, type);
+    } else {
+      console.log(message);
+    }
+  }
+
+  function parseNumber(value) {
+    if (typeof value !== 'string' && typeof value !== 'number') {
+      return NaN;
+    }
+
+    let text = String(value).trim();
+
+    if (!text) return NaN;
+
+    text = text.replace(/\s/g, '');
+
+    if (text.includes(',') && text.includes('.')) {
+      text = text.replace(/\./g, '').replace(',', '.');
+    } else if (text.includes(',')) {
+      text = text.replace(',', '.');
+    }
+
+    return Number(text);
+  }
+
+  function formatNumber(value, decimals = 2) {
+    return Number(value).toLocaleString('tr-TR', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    });
+  }
+
+  function formatFlexible(value) {
+    return Number(value).toLocaleString('tr-TR', {
+      maximumFractionDigits: 3
+    });
+  }
+
+  function formatKg(value) {
+    return formatNumber(value, 2) + ' kg';
+  }
+
+  function formatBags(count) {
+    return Number(count).toLocaleString('tr-TR') + ' torba';
+  }
+
+  function toInputText(value) {
+    return String(Number(value)).replace('.', ',');
+  }
+
+  function createId() {
+    if (
+      window.crypto &&
+      typeof window.crypto.randomUUID === 'function'
+    ) {
+      return window.crypto.randomUUID();
+    }
+
+    return 'cement_' + Date.now() + '_' +
+      Math.random().toString(36).slice(2, 11);
+  }
+
+  function isPlainObject(value) {
+    return value !== null &&
+      typeof value === 'object' &&
+      !Array.isArray(value);
+  }
+
+  function hasOwn(object, key) {
+    return Object.prototype.hasOwnProperty.call(object, key);
+  }
+
+  function isFiniteNumber(value) {
+    return typeof value === 'number' && Number.isFinite(value);
+  }
+
+  function inRange(value, max) {
+    return isFiniteNumber(value) && value > 0 && value <= max;
+  }
+
+  function ceilBags(totalKg, bagWeight) {
+    return Math.max(1, Math.ceil(totalKg / bagWeight - 1e-9));
+  }
+
+  /* =====================================================
+     5) HESAPLAMA MOTORU
+  ===================================================== */
+  function getBrickGeometry(brick, orientation) {
+    if (
+      typeof brick !== 'string' ||
+      typeof orientation !== 'string' ||
+      !hasOwn(BRICKS, brick) ||
+      !hasOwn(BRICKS[brick], orientation)
+    ) {
+      return null;
+    }
+
+    return BRICKS[brick][orientation];
+  }
+
+  // 1 m² duvar için teorik harç hacmi (m³/m²):
+  // V = t × (1 − (a·b) / ((a + j)(b + j)))
+  function calculateMortarPerM2(brick, orientation, jointMm) {
+    const geometry = getBrickGeometry(brick, orientation);
+
+    if (!geometry || !Number.isFinite(jointMm) || jointMm <= 0) {
+      return NaN;
+    }
+
+    const joint = jointMm / 1000;
+
+    return geometry.t * (
+      1 - (geometry.a * geometry.b) /
+      ((geometry.a + joint) * (geometry.b + joint))
+    );
+  }
+
+  class ValidationError extends Error {
+    constructor(message, field) {
+      super(message);
+      this.name = 'ValidationError';
+      this.field = field || null;
+    }
+  }
+
+  function readPositive(element, label, max) {
+    const value = parseNumber(element.value);
+
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new ValidationError(
+        label + ' için 0\'dan büyük bir sayı girin.',
+        element
+      );
+    }
+
+    if (value > max) {
+      throw new ValidationError(
+        label + ' en fazla ' + formatNumber(max, 0) + ' olabilir.',
+        element
+      );
+    }
+
+    return value;
+  }
+
+  function readWasteRate(element) {
+    if (!element.value.trim()) return 0;
+
+    const value = parseNumber(element.value);
+
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      throw new ValidationError(
+        'Fire oranı 0 ile 100 arasında olmalıdır.',
+        element
+      );
+    }
+
+    return value;
+  }
+
+  function readChoice(element, allowed, label) {
+    if (!allowed.includes(element.value)) {
+      throw new ValidationError(
+        label + ' seçimi geçersiz.',
+        element
+      );
+    }
+
+    return element.value;
+  }
+
+  function buildRecord(config) {
+    const wasteKg = config.netKg * config.wasteRate / 100;
+    const totalKg = config.netKg + wasteKg;
+    const info = KIND_INFO[config.kind];
+
+    return {
+      id: createId(),
+      kind: config.kind,
+      category: info.category,
+      createdAt: new Date().toISOString(),
+      area: config.area,
+      wasteRate: config.wasteRate,
+      volumeM3: config.volumeM3,
+      netKg: config.netKg,
+      wasteKg: wasteKg,
+      totalKg: totalKg,
+      bagWeight: config.bagWeight,
+      bags: ceilBags(totalKg, config.bagWeight),
+      params: config.params
+    };
+  }
+
+  function collectSap() {
+    const area = readPositive(
+      fields.sapArea,
+      'Şap alanı',
+      LIMITS.area
+    );
+
+    const thicknessCm = readPositive(
+      fields.sapThickness,
+      'Şap kalınlığı',
+      LIMITS.thicknessCm
+    );
+
+    const dosage = readPositive(
+      fields.sapDosage,
+      'Çimento dozajı',
+      LIMITS.dosage
+    );
+
+    const wasteRate = readWasteRate(fields.sapWaste);
+    const volumeM3 = area * thicknessCm / 100;
+
+    return buildRecord({
+      kind: 'sap',
+      area,
+      wasteRate,
+      volumeM3,
+      netKg: volumeM3 * dosage,
+      bagWeight: CEMENT_BAG_KG,
+      params: {
+        thicknessCm,
+        dosage
+      }
+    });
+  }
+
+  function collectBrickWall() {
+    const area = readPositive(
+      fields.wallArea,
+      'Duvar alanı',
+      LIMITS.area
+    );
+
+    const brick = readChoice(
+      fields.wallBrick,
+      Object.keys(BRICKS),
+      'Tuğla ölçüsü'
+    );
+
+    const orientation = brick === '19x19x13.5'
+      ? readChoice(
+        fields.wallOrientation,
+        ['Dikey', 'Yatay'],
+        'Yerleşim yönü'
+      )
+      : 'Dikey';
+
+    // Derz boş bırakılırsa varsayılan 10 mm kullanılır.
+    const jointMm = fields.wallJoint.value.trim() === ''
+      ? DEFAULT_JOINT_MM
+      : readPositive(
+        fields.wallJoint,
+        'Derz kalınlığı',
+        LIMITS.jointMm
+      );
+
+    const dosage = readPositive(
+      fields.wallDosage,
+      'Çimento dozajı',
+      LIMITS.dosage
+    );
+
+    const wasteRate = readWasteRate(fields.wallWaste);
+
+    const mortarPerM2 = calculateMortarPerM2(
+      brick,
+      orientation,
+      jointMm
+    );
+
+    if (!Number.isFinite(mortarPerM2) || mortarPerM2 <= 0) {
+      throw new ValidationError(
+        'Harç miktarı hesaplanamadı. Tuğla ve derz değerlerini kontrol edin.',
+        fields.wallJoint
+      );
+    }
+
+    const volumeM3 = area * mortarPerM2;
+
+    return buildRecord({
+      kind: 'tugla',
+      area,
+      wasteRate,
+      volumeM3,
+      netKg: volumeM3 * dosage,
+      bagWeight: CEMENT_BAG_KG,
+      params: {
+        brick,
+        orientation,
+        jointMm,
+        mortarPerM2,
+        dosage
+      }
+    });
+  }
+
+  function collectGasbeton() {
+    const area = readPositive(
+      fields.wallArea,
+      'Duvar alanı',
+      LIMITS.area
+    );
+
+    const product = readChoice(
+      fields.gasProduct,
+      GAS_PRODUCTS,
+      'Gazbeton ölçüsü'
+    );
+
+    const consumption = readPositive(
+      fields.gasConsumption,
+      'Yapıştırıcı tüketimi',
+      LIMITS.consumption
+    );
+
+    const bagWeight = readPositive(
+      fields.gasBagWeight,
+      'Torba ağırlığı',
+      LIMITS.bagWeight
+    );
+
+    const wasteRate = readWasteRate(fields.gasWaste);
+
+    return buildRecord({
+      kind: 'gazbeton',
+      area,
+      wasteRate,
+      volumeM3: 0,
+      netKg: area * consumption,
+      bagWeight,
+      params: {
+        product,
+        consumption
+      }
+    });
+  }
+
+  function collectSiva() {
+    const area = readPositive(
+      fields.plasterArea,
+      'Sıva alanı',
+      LIMITS.area
+    );
+
+    const location = readChoice(
+      fields.plasterLocation,
+      ['ic', 'dis'],
+      'Uygulama yeri'
+    );
+
+    const plasterType = readChoice(
+      fields.plasterType,
+      ['kaba', 'ince'],
+      'Sıva türü'
+    );
+
+    const thicknessCm = readPositive(
+      fields.plasterThickness,
+      'Sıva kalınlığı',
+      LIMITS.thicknessCm
+    );
+
+    const dosage = readPositive(
+      fields.plasterDosage,
+      'Çimento dozajı',
+      LIMITS.dosage
+    );
+
+    const wasteRate = readWasteRate(fields.plasterWaste);
+    const volumeM3 = area * thicknessCm / 100;
+
+    return buildRecord({
+      kind: 'siva',
+      area,
+      wasteRate,
+      volumeM3,
+      netKg: volumeM3 * dosage,
+      bagWeight: CEMENT_BAG_KG,
+      params: {
+        location,
+        plasterType,
+        thicknessCm,
+        dosage
+      }
+    });
+  }
+
+  function collectSeramik() {
+    const area = readPositive(
+      fields.tileArea,
+      'Seramik alanı',
+      LIMITS.area
+    );
+
+    const comb = readChoice(
+      fields.tileComb,
+      TILE_COMBS,
+      'Tarak ölçüsü'
+    );
+
+    const application = readChoice(
+      fields.tileApplication,
+      ['tek', 'cift'],
+      'Uygulama şekli'
+    );
+
+    const consumption = readPositive(
+      fields.tileConsumption,
+      'Yapıştırıcı tüketimi',
+      LIMITS.consumption
+    );
+
+    const bagWeight = readPositive(
+      fields.tileBagWeight,
+      'Torba ağırlığı',
+      LIMITS.bagWeight
+    );
+
+    const wasteRate = readWasteRate(fields.tileWaste);
+
+    return buildRecord({
+      kind: 'seramik',
+      area,
+      wasteRate,
+      volumeM3: 0,
+      netKg: area * consumption,
+      bagWeight,
+      params: {
+        comb,
+        application,
+        consumption
+      }
+    });
+  }
+
+  function collectRecord() {
+    switch (fields.jobType.value) {
+      case 'sap':
+        return collectSap();
+
+      case 'duvar':
+        return fields.wallMaterial.value === 'gazbeton'
+          ? collectGasbeton()
+          : collectBrickWall();
+
+      case 'siva':
+        return collectSiva();
+
+      case 'seramik':
+        return collectSeramik();
+
+      default:
+        throw new ValidationError(
+          'İş türü geçersiz.',
+          fields.jobType
+        );
+    }
+  }
+
+  /* =====================================================
+     6) KAYIT DOĞRULAMA
+     (yedekleme / geri yükleme dahil)
+  ===================================================== */
+  function isValidParams(kind, params) {
+    if (!isPlainObject(params)) return false;
+
+    switch (kind) {
+      case 'sap':
+        return inRange(
+          params.thicknessCm,
+          LIMITS.thicknessCm
+        ) &&
+          inRange(params.dosage, LIMITS.dosage);
+
+      case 'tugla':
+        return getBrickGeometry(
+          params.brick,
+          params.orientation
+        ) !== null &&
+          !(
+            params.brick === '19x19x8.5' &&
+            params.orientation !== 'Dikey'
+          ) &&
+          inRange(params.jointMm, LIMITS.jointMm) &&
+          inRange(params.mortarPerM2, 1) &&
+          inRange(params.dosage, LIMITS.dosage);
+
+      case 'gazbeton':
+        return GAS_PRODUCTS.includes(params.product) &&
+          inRange(
+            params.consumption,
+            LIMITS.consumption
+          );
+
+      case 'siva':
+        return ['ic', 'dis'].includes(params.location) &&
+          ['kaba', 'ince'].includes(params.plasterType) &&
+          inRange(
+            params.thicknessCm,
+            LIMITS.thicknessCm
+          ) &&
+          inRange(params.dosage, LIMITS.dosage);
+
+      case 'seramik':
+        return TILE_COMBS.includes(params.comb) &&
+          ['tek', 'cift'].includes(params.application) &&
+          inRange(
+            params.consumption,
+            LIMITS.consumption
+          );
+
+      default:
+        return false;
+    }
+  }
+
+  function isValidCalculation(record) {
+    if (!isPlainObject(record)) return false;
+
+    if (
+      typeof record.kind !== 'string' ||
+      !hasOwn(KIND_INFO, record.kind)
+    ) {
+      return false;
+    }
+
+    const info = KIND_INFO[record.kind];
+
+    if (
+      typeof record.id !== 'string' ||
+      !record.id ||
+      record.category !== info.category ||
+      typeof record.createdAt !== 'string' ||
+      Number.isNaN(Date.parse(record.createdAt))
+    ) {
+      return false;
+    }
+
+    if (
+      !inRange(record.area, LIMITS.area) ||
+      !isFiniteNumber(record.wasteRate) ||
+      record.wasteRate < 0 ||
+      record.wasteRate > 100
+    ) {
+      return false;
+    }
+
+    const numericFields = [
+      'volumeM3',
+      'netKg',
+      'wasteKg',
+      'totalKg'
+    ];
+
+    if (
+      numericFields.some(key =>
+        !isFiniteNumber(record[key]) ||
+        record[key] < 0
+      )
+    ) {
+      return false;
+    }
+
+    if (
+      record.netKg <= 0 ||
+      record.totalKg <= 0 ||
+      Math.abs(
+        record.netKg +
+        record.wasteKg -
+        record.totalKg
+      ) > 0.001
+    ) {
+      return false;
+    }
+
+    const isCement = info.category === 'cement';
+
+    if (
+      isCement
+        ? record.volumeM3 <= 0
+        : record.volumeM3 !== 0
+    ) {
+      return false;
+    }
+
+    if (
+      isCement
+        ? record.bagWeight !== CEMENT_BAG_KG
+        : !inRange(
+          record.bagWeight,
+          LIMITS.bagWeight
+        )
+    ) {
+      return false;
+    }
+
+    if (
+      !Number.isInteger(record.bags) ||
+      record.bags < 1
+    ) {
+      return false;
+    }
+
+    return isValidParams(
+      record.kind,
+      record.params
+    );
+  }
+
+  function validateRecords(value) {
+    return Array.isArray(value) &&
+      value.length <= MAX_RECORDS &&
+      value.every(isValidCalculation) &&
+      new Set(
+        value.map(item => item.id)
+      ).size === value.length;
+  }
+
+  /* =====================================================
+     7) KİLİT, KAYDETME VE YÜKLEME
+  ===================================================== */
+  function isLocked() {
+    try {
+      return localStorage.getItem(LOCK_KEY) === 'true' ||
+        sessionStorage.getItem(LOCK_KEY) === 'true';
+    } catch (error) {
+      storageReadBlocked = true;
+      return true;
+    }
+  }
+
+  function persistLock() {
+    storageReadBlocked = true;
+
+    let localVerified = false;
+    let sessionVerified = false;
+
+    try {
+      localStorage.setItem(LOCK_KEY, 'true');
+
+      localVerified =
+        localStorage.getItem(LOCK_KEY) === 'true';
+    } catch (error) {
+      console.error(
+        'Çimento Hesabı kalıcı kilit hatası:',
+        error
+      );
+    }
+
+    try {
+      sessionStorage.setItem(LOCK_KEY, 'true');
+
+      sessionVerified =
+        sessionStorage.getItem(LOCK_KEY) === 'true';
+    } catch (error) {
+      console.error(
+        'Çimento Hesabı oturum kilit hatası:',
+        error
+      );
+    }
+
+    updateLockUI();
+
+    return localVerified || sessionVerified;
+  }
+
+  function clearLock() {
+    try {
+      localStorage.removeItem(LOCK_KEY);
+      sessionStorage.removeItem(LOCK_KEY);
+
+      return localStorage.getItem(LOCK_KEY) === null &&
+        sessionStorage.getItem(LOCK_KEY) === null;
+    } catch (error) {
+      console.error(
+        'Çimento Hesabı kilit kaldırma hatası:',
+        error
+      );
+
+      return false;
+    }
+  }
+
+  function updateLockUI() {
+    const locked = storageReadBlocked || isLocked();
+
+    formCard
+      .querySelectorAll('input, select, button')
+      .forEach(control => {
+        control.disabled = locked;
+      });
+
+    fields.historyList
+      .querySelectorAll('button')
+      .forEach(button => {
+        button.disabled = locked;
+      });
+  }
+
+  function saveRecords(nextRecords) {
+    if (storageReadBlocked || isLocked()) {
+      notify(
+        'Çimento Hesabı kayıtları güvenlik kilidinde.',
+        'error'
+      );
+
+      return false;
+    }
+
+    if (!validateRecords(nextRecords)) {
+      notify(
+        'Kayıt doğrulaması başarısız. Veriler değiştirilmedi.',
+        'error'
+      );
+
+      return false;
+    }
+
+    let previousRaw = null;
+
+    try {
+      previousRaw = localStorage.getItem(STORAGE_KEY);
+
+      const serialized = JSON.stringify(nextRecords);
+
+      if (typeof serialized !== 'string') {
+        throw new Error(
+          'JSON_SERIALIZATION_FAILED'
+        );
+      }
+
+      localStorage.setItem(
+        STORAGE_KEY,
+        serialized
+      );
+
+      if (
+        localStorage.getItem(STORAGE_KEY) !== serialized
+      ) {
+        throw new Error(
+          'WRITE_VERIFICATION_FAILED'
+        );
+      }
+
+      calculations = nextRecords;
+
+      return true;
+
+    } catch (error) {
+      console.error(
+        'Çimento Hesabı kayıt hatası:',
+        error
+      );
+
+      let rollbackVerified = false;
+
+      try {
+        if (previousRaw === null) {
+          localStorage.removeItem(STORAGE_KEY);
+        } else {
+          localStorage.setItem(
+            STORAGE_KEY,
+            previousRaw
+          );
+        }
+
+        rollbackVerified =
+          localStorage.getItem(STORAGE_KEY) === previousRaw;
+
+      } catch (rollbackError) {
+        console.error(
+          'Çimento Hesabı rollback hatası:',
+          rollbackError
+        );
+      }
+
+      if (!rollbackVerified) {
+        persistLock();
+      }
+
+      notify(
+        rollbackVerified
+          ? 'Kayıt yapılamadı. Eski kayıtlar korundu.'
+          : 'Kritik hata: Veri güvenliği kilidi etkinleştirildi.',
+        'error'
+      );
+
+      return false;
+    }
+  }
+
+  function loadCalculations() {
+    if (isLocked()) {
+      storageReadBlocked = true;
+      calculations = [];
+
+      updateLockUI();
+
+      return false;
+    }
+
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+
+      if (raw === null) {
+        calculations = [];
+        return true;
+      }
+
+      const parsed = JSON.parse(raw);
+
+      if (!validateRecords(parsed)) {
+        throw new Error(
+          'INVALID_CEMENT_DATA'
+        );
+      }
+
+      calculations = parsed;
+
+      return true;
+
+    } catch (error) {
+      console.error(
+        'Çimento Hesabı veri okuma hatası:',
+        error
+      );
+
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+
+        if (raw !== null) {
+          const backupKey =
+            CORRUPT_BACKUP_PREFIX + Date.now();
+
+          localStorage.setItem(
+            backupKey,
+            raw
+          );
+
+          if (
+            localStorage.getItem(backupKey) !== raw
+          ) {
+            throw new Error(
+              'CORRUPT_BACKUP_VERIFY_FAILED'
+            );
+          }
+        }
+      } catch (backupError) {
+        console.error(
+          'Bozuk veri yedekleme hatası:',
+          backupError
+        );
+      }
+
+      persistLock();
+
+      calculations = [];
+
+      return false;
+    }
+  }
+
+  /* =====================================================
+     8) FORM DAVRANIŞI
+  ===================================================== */
+  function updateVisibility() {
+    const job = fields.jobType.value;
+    const material = fields.wallMaterial.value;
+    const brick = fields.wallBrick.value;
+
+    root
+      .querySelectorAll('[data-cement-fields]')
+      .forEach(element => {
+        element.hidden =
+          element.getAttribute(
+            'data-cement-fields'
+          ) !== job;
+      });
+
+    root
+      .querySelectorAll('[data-cement-wall-group]')
+      .forEach(element => {
+        element.hidden =
+          element.getAttribute(
+            'data-cement-wall-group'
+          ) !== material;
+      });
+
+    root
+      .querySelectorAll('[data-cement-wall-brick-extra]')
+      .forEach(element => {
+        element.hidden =
+          element.getAttribute(
+            'data-cement-wall-brick-extra'
+          ) !== brick;
+      });
+  }
+
+  function updateMortarPreview() {
+    const brick = fields.wallBrick.value;
+
+    const orientation = brick === '19x19x13.5'
+      ? fields.wallOrientation.value
+      : 'Dikey';
+
+    const rawJoint = fields.wallJoint.value.trim();
+
+    const jointMm = rawJoint === ''
+      ? DEFAULT_JOINT_MM
+      : parseNumber(rawJoint);
+
+    const valid =
+      getBrickGeometry(
+        brick,
+        orientation
+      ) !== null &&
+      Number.isFinite(jointMm) &&
+      jointMm > 0 &&
+      jointMm <= LIMITS.jointMm;
+
+    if (!valid) {
+      fields.wallMortar.value = '';
+      return;
+    }
+
+    fields.wallMortar.value = formatNumber(
+      calculateMortarPerM2(
+        brick,
+        orientation,
+        jointMm
+      ),
+      5
+    );
+  }
+
+  function applyPlasterDosage() {
+    const suggested =
+      fields.plasterDosage.getAttribute(
+        'data-dosage-' +
+        fields.plasterLocation.value +
+        '-' +
+        fields.plasterType.value
+      );
+
+    if (
+      suggested !== null &&
+      Number.isFinite(Number(suggested))
+    ) {
+      fields.plasterDosage.value =
+        toInputText(suggested);
+    }
+  }
+
+  function applyTileConsumption() {
+    const suggested =
+      fields.tileConsumption.getAttribute(
+        'data-consumption-' +
+        fields.tileApplication.value +
+        '-' +
+        fields.tileComb.value
+      );
+
+    if (
+      suggested !== null &&
+      Number.isFinite(Number(suggested))
+    ) {
+      fields.tileConsumption.value =
+        toInputText(suggested);
+    }
+  }
+
+  function clearEntryFields() {
+    [
+      fields.sapArea,
+      fields.wallArea,
+      fields.plasterArea,
+      fields.tileArea
+    ].forEach(input => {
+      input.value = '';
+    });
+  }
+
+  function resetForm() {
+    fields.jobType.selectedIndex = 0;
+
+    [
+      fields.wallMaterial,
+      fields.wallBrick,
+      fields.wallOrientation,
+      fields.gasProduct,
+      fields.plasterLocation,
+      fields.plasterType,
+      fields.tileComb,
+      fields.tileApplication
+    ].forEach(select => {
+      select.selectedIndex = 0;
+    });
+
+    [
+      fields.sapArea,
+      fields.sapThickness,
+      fields.sapDosage,
+      fields.wallArea,
+      fields.wallJoint,
+      fields.wallDosage,
+      fields.gasConsumption,
+      fields.plasterArea,
+      fields.plasterThickness,
+      fields.tileArea
+    ].forEach(input => {
+      input.value = '';
+    });
+
+    [
+      fields.sapWaste,
+      fields.wallWaste,
+      fields.gasWaste,
+      fields.plasterWaste,
+      fields.tileWaste
+    ].forEach(input => {
+      input.value = '0';
+    });
+
+    fields.gasBagWeight.value = '25';
+    fields.tileBagWeight.value = '25';
+
+    applyPlasterDosage();
+    applyTileConsumption();
+    updateVisibility();
+    updateMortarPreview();
+  }
+
+  /* =====================================================
+     9) EKRANA ÇİZİM
+  ===================================================== */
+  function describeKind(record) {
+    if (record.kind === 'siva') {
+      return 'Sıva · ' +
+        (
+          record.params.location === 'ic'
+            ? 'İç'
+            : 'Dış'
+        ) +
+        ' · ' +
+        (
+          record.params.plasterType === 'kaba'
+            ? 'Kaba'
+            : 'İnce'
+        );
+    }
+
+    return KIND_INFO[record.kind].label;
+  }
+
+  function describeDetails(record) {
+    const p = record.params;
+
+    const area =
+      'Alan: ' +
+      formatNumber(record.area) +
+      ' m²';
+
+    switch (record.kind) {
+      case 'sap':
+        return [
+          area,
+          'Kalınlık: ' +
+            formatFlexible(p.thicknessCm) +
+            ' cm',
+          'Dozaj: ' +
+            formatFlexible(p.dosage) +
+            ' kg/m³'
+        ].join(' · ');
+
+      case 'tugla':
+        return [
+          area,
+          p.brick.replaceAll('x', '×') +
+            ' cm' +
+            (
+              p.brick === '19x19x13.5'
+                ? ' ' + p.orientation
+                : ''
+            ),
+          'Derz: ' +
+            formatFlexible(p.jointMm) +
+            ' mm',
+          'Harç: ' +
+            formatNumber(record.volumeM3, 3) +
+            ' m³',
+          'Dozaj: ' +
+            formatFlexible(p.dosage) +
+            ' kg/m³'
+        ].join(' · ');
+
+      case 'gazbeton':
+        return [
+          area,
+          p.product.replaceAll('x', '×') +
+            ' cm',
+          'Tüketim: ' +
+            formatFlexible(p.consumption) +
+            ' kg/m²'
+        ].join(' · ');
+
+      case 'siva':
+        return [
+          area,
+          'Kalınlık: ' +
+            formatFlexible(p.thicknessCm) +
+            ' cm',
+          'Dozaj: ' +
+            formatFlexible(p.dosage) +
+            ' kg/m³'
+        ].join(' · ');
+
+      case 'seramik':
+        return [
+          area,
+          'Tarak: ' +
+            p.comb +
+            ' mm',
+          p.application === 'tek'
+            ? 'Tek taraflı'
+            : 'Çift taraflı',
+          'Tüketim: ' +
+            formatFlexible(p.consumption) +
+            ' kg/m²'
+        ].join(' · ');
+
+      default:
+        return area;
+    }
+  }
+
+  function summarizeBags(record) {
+    return formatBags(record.bags) +
+      ' (' +
+      formatFlexible(record.bagWeight) +
+      ' kg)';
+  }
+
+  function sumBags(records) {
+    const kgByBagWeight = new Map();
+
+    records.forEach(record => {
+      kgByBagWeight.set(
+        record.bagWeight,
+        (
+          kgByBagWeight.get(record.bagWeight) || 0
+        ) + record.totalKg
+      );
+    });
+
+    let bags = 0;
+
+    kgByBagWeight.forEach((kg, bagWeight) => {
+      bags += ceilBags(
+        kg,
+        bagWeight
+      );
+    });
+
+    return bags;
+  }
+
+  function sumKg(records) {
+    return records.reduce(
+      (sum, record) => sum + record.totalKg,
+      0
+    );
+  }
+
+  function renderResult() {
+    const record = calculations.find(
+      item => item.id === lastResultId
+    );
+
+    if (!record) {
+      lastResultId = null;
+
+      fields.resultJobType.textContent = '-';
+      fields.resultQuantityLabel.textContent =
+        'Hesaplanan miktar';
+      fields.resultQuantity.textContent = '0,00';
+      fields.resultNet.textContent = '0,00 kg';
+      fields.resultWaste.textContent = '0,00 kg';
+      fields.resultTotal.textContent = '0,00 kg';
+      fields.resultBags.textContent = '0 torba';
+
+      return;
+    }
+
+    const usesVolume =
+      record.category === 'cement';
+
+    fields.resultJobType.textContent =
+      describeKind(record);
+
+    fields.resultQuantityLabel.textContent =
+      usesVolume
+        ? 'Harç hacmi'
+        : 'Uygulama alanı';
+
+    fields.resultQuantity.textContent =
+      usesVolume
+        ? formatNumber(record.volumeM3, 3) + ' m³'
+        : formatNumber(record.area) + ' m²';
+
+    fields.resultNet.textContent =
+      formatKg(record.netKg);
+
+    fields.resultWaste.textContent =
+      formatKg(record.wasteKg);
+
+    fields.resultTotal.textContent =
+      formatKg(record.totalKg);
+
+    fields.resultBags.textContent =
+      summarizeBags(record);
+  }
+
+  function renderTotals() {
+    const ofKind = kind =>
+      calculations.filter(
+        item => item.kind === kind
+      );
+
+    const ofCategory = category =>
+      calculations.filter(
+        item => item.category === category
+      );
+
+    const cementRecords =
+      ofCategory('cement');
+
+    const gasRecords =
+      ofCategory('gasAdhesive');
+
+    const tileRecords =
+      ofCategory('tileAdhesive');
+
+    fields.totalSap.textContent =
+      formatKg(sumKg(ofKind('sap')));
+
+    fields.totalWall.textContent =
+      formatKg(sumKg(ofKind('tugla')));
+
+    fields.totalPlaster.textContent =
+      formatKg(sumKg(ofKind('siva')));
+
+    fields.totalAll.textContent =
+      formatKg(sumKg(cementRecords));
+
+    fields.totalBags.textContent =
+      formatBags(sumBags(cementRecords));
+
+    fields.totalGasAdhesive.textContent =
+      formatKg(sumKg(gasRecords));
+
+    fields.totalGasBags.textContent =
+      formatBags(sumBags(gasRecords));
+
+    fields.totalTileAdhesive.textContent =
+      formatKg(sumKg(tileRecords));
+
+    fields.totalTileBags.textContent =
+      formatBags(sumBags(tileRecords));
+  }
+
+  function renderHistory() {
+    fields.historyList.replaceChildren();
+
+    fields.historyCount.textContent =
+      calculations.length.toLocaleString('tr-TR') +
+      ' Kayıt';
+
+    if (!calculations.length) {
+      const empty = document.createElement('p');
+
+      empty.id = 'cementHistoryEmpty';
+
+      empty.className =
+        'text-xs text-[var(--text-muted)] italic text-center py-3';
+
+      empty.textContent =
+        'Henüz hesaplama kaydı yok.';
+
+      fields.historyList.appendChild(empty);
+
+      return;
+    }
+
+    const sorted = [...calculations].sort(
+      (a, b) =>
+        new Date(b.createdAt) -
+        new Date(a.createdAt)
+    );
+
+    sorted.forEach(record => {
+      const card = document.createElement('div');
+
+      card.className =
+        'rounded-xl border border-[var(--border-color)] p-3 space-y-2';
+
+      const title = document.createElement('strong');
+
+      title.className =
+        'block text-sm text-[var(--text-main)]';
+
+      title.textContent =
+        describeKind(record);
+
+      const details = document.createElement('p');
+
+      details.className =
+        'text-xs text-[var(--text-muted)]';
+
+      details.textContent =
+        describeDetails(record);
+
+      const result = document.createElement('p');
+
+      result.className =
+        'text-xs text-[var(--text-muted)]';
+
+      result.textContent =
+        'Fire: %' +
+        formatFlexible(record.wasteRate) +
+        ' · Toplam: ' +
+        formatKg(record.totalKg) +
+        ' · ' +
+        summarizeBags(record);
+
+      const actions = document.createElement('div');
+
+      actions.className =
+        'flex gap-2 pt-1';
+
+      const deleteButton =
+        document.createElement('button');
+
+      deleteButton.type = 'button';
+      deleteButton.textContent = 'Sil';
+
+      deleteButton.className =
+        'px-3 py-1.5 rounded-lg text-xs font-bold border border-red-400/40 text-red-500';
+
+      deleteButton.addEventListener('click', () => {
+        deleteCalculation(record.id);
+      });
+
+      actions.appendChild(deleteButton);
+
+      card.append(
+        title,
+        details,
+        result,
+        actions
+      );
+
+      fields.historyList.appendChild(card);
+    });
+  }
+
+  function renderCementCalculator() {
+    renderResult();
+    renderTotals();
+    renderHistory();
+    updateLockUI();
+  }
+
+  /* =====================================================
+     10) KAYDET / SİL
+  ===================================================== */
+  function calculateAndSave() {
+    if (storageReadBlocked || isLocked()) {
+      notify(
+        'Çimento Hesabı kayıtları güvenlik kilidinde.',
+        'error'
+      );
+
+      return;
+    }
+
+    let record;
+
+    try {
+      record = collectRecord();
+
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        notify(error.message, 'error');
+
+        if (
+          error.field &&
+          typeof error.field.focus === 'function'
+        ) {
+          error.field.focus();
+        }
+
+        return;
+      }
+
+      console.error(
+        'Çimento Hesabı hesaplama hatası:',
+        error
+      );
+
+      notify(
+        'Hesaplama yapılamadı.',
+        'error'
+      );
+
+      return;
+    }
+
+    if (
+      !saveRecords([
+        ...calculations,
+        record
+      ])
+    ) {
+      return;
+    }
+
+    lastResultId = record.id;
+
+    clearEntryFields();
+    renderCementCalculator();
+
+    notify(
+      'Hesaplama kaydedildi.',
+      'success'
+    );
+  }
+
+  function deleteCalculation(id) {
+    if (storageReadBlocked || isLocked()) {
+      return;
+    }
+
+    const record = calculations.find(
+      item => item.id === id
+    );
+
+    if (!record) {
+      notify(
+        'Silinecek kayıt bulunamadı.',
+        'error'
+      );
+
+      return;
+    }
+
+    if (
+      !confirm(
+        'Bu hesaplama kaydını silmek istiyor musunuz?'
+      )
+    ) {
+      return;
+    }
+
+    if (
+      !saveRecords(
+        calculations.filter(
+          item => item.id !== id
+        )
+      )
+    ) {
+      return;
+    }
+
+    renderCementCalculator();
+
+    notify(
+      'Hesaplama kaydı silindi.',
+      'success'
+    );
+  }
+
+  /* =====================================================
+     11) SIFIRLAMA, KURTARMA VE YEDEKTEN YENİDEN OKUMA
+  ===================================================== */
+  function resetCementCalculatorData() {
+    if (storageReadBlocked || isLocked()) {
+      notify(
+        'Çimento Hesabı güvenlik kilidi etkin. Sıfırlama yapılamadı.',
+        'error'
+      );
+
+      return false;
+    }
+
+    let previousSnapshot = null;
+
+    try {
+      const previousRaw =
+        localStorage.getItem(STORAGE_KEY);
+
+      previousSnapshot = {
+        exists: previousRaw !== null,
+        value: previousRaw
+      };
+
+      if (
+        previousSnapshot.exists &&
+        !validateRecords(
+          JSON.parse(previousRaw)
+        )
+      ) {
+        throw new Error(
+          'CEMENT_RESET_INVALID_BACKUP'
+        );
+      }
+
+      resetSnapshot = previousSnapshot;
+
+      localStorage.removeItem(STORAGE_KEY);
+
+      if (
+        localStorage.getItem(STORAGE_KEY) !== null
+      ) {
+        throw new Error(
+          'CEMENT_RESET_VERIFY_FAILED'
+        );
+      }
+
+      calculations = [];
+      lastResultId = null;
+
+      resetForm();
+      renderCementCalculator();
+
+      storageReadBlocked = false;
+
+      return true;
+
+    } catch (error) {
+      console.error(
+        'Çimento Hesabı sıfırlama hatası:',
+        error
+      );
+
+      try {
+        if (!previousSnapshot) {
+          throw new Error(
+            'CEMENT_RESET_SNAPSHOT_UNAVAILABLE'
+          );
+        }
+
+        if (previousSnapshot.exists) {
+          localStorage.setItem(
+            STORAGE_KEY,
+            previousSnapshot.value
+          );
+        } else {
+          localStorage.removeItem(STORAGE_KEY);
+        }
+
+        const restoredRaw =
+          localStorage.getItem(STORAGE_KEY);
+
+        if (
+          previousSnapshot.exists
+            ? restoredRaw !== previousSnapshot.value
+            : restoredRaw !== null
+        ) {
+          throw new Error(
+            'CEMENT_RESET_ROLLBACK_FAILED'
+          );
+        }
+
+        calculations = previousSnapshot.exists
+          ? JSON.parse(previousSnapshot.value)
+          : [];
+
+        if (!validateRecords(calculations)) {
+          throw new Error(
+            'CEMENT_RESET_ROLLBACK_INVALID'
+          );
+        }
+
+        resetForm();
+        renderCementCalculator();
+
+      } catch (rollbackError) {
+        console.error(
+          'Çimento Hesabı sıfırlama geri alma hatası:',
+          rollbackError
+        );
+
+        persistLock();
+      }
+
+      return false;
+    }
+  }
+
+  function recoverCementCalculatorData() {
+    // Sıfırlama bu modüle hiç ulaşmadıysa veri değişmemiştir.
+    // Depodaki değer genel rollback tarafından geri yazılmıştır.
+    if (!resetSnapshot) {
+      try {
+        const loaded = loadCalculations();
+
+        lastResultId = null;
+
+        renderCementCalculator();
+
+        return loaded;
+
+      } catch (error) {
+        console.error(
+          'Çimento Hesabı kurtarma hatası:',
+          error
+        );
+
+        return false;
+      }
+    }
+
+    try {
+      const snapshot = resetSnapshot;
+
+      if (snapshot.exists) {
+        if (
+          typeof snapshot.value !== 'string' ||
+          !validateRecords(
+            JSON.parse(snapshot.value)
+          )
+        ) {
+          throw new Error(
+            'CEMENT_RECOVERY_INVALID_DATA'
+          );
+        }
+
+        localStorage.setItem(
+          STORAGE_KEY,
+          snapshot.value
+        );
+
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+
+      const currentRaw =
+        localStorage.getItem(STORAGE_KEY);
+
+      if (
+        snapshot.exists
+          ? currentRaw !== snapshot.value
+          : currentRaw !== null
+      ) {
+        throw new Error(
+          'CEMENT_RECOVERY_VERIFY_FAILED'
+        );
+      }
+
+      const restoredRecords = snapshot.exists
+        ? JSON.parse(snapshot.value)
+        : [];
+
+      if (!validateRecords(restoredRecords)) {
+        throw new Error(
+          'CEMENT_RECOVERY_INVALID_DATA'
+        );
+      }
+
+      calculations = restoredRecords;
+      lastResultId = null;
+
+      resetForm();
+      renderCementCalculator();
+
+      if (!clearLock()) {
+        throw new Error(
+          'CEMENT_UNLOCK_VERIFY_FAILED'
+        );
+      }
+
+      storageReadBlocked = false;
+      resetSnapshot = null;
+
+      updateLockUI();
+
+      return true;
+
+    } catch (error) {
+      console.error(
+        'Çimento Hesabı kurtarma hatası:',
+        error
+      );
+
+      persistLock();
+
+      return false;
+    }
+  }
+
+  // Yedekten geri yükleme sonrası bellekteki kayıtları
+  // depodan yeniden okur.
+  function reloadCementCalculations() {
+    lastResultId = null;
+
+    const loaded = loadCalculations();
+
+    renderCementCalculator();
+
+    if (!loaded) {
+      throw new Error(
+        'CEMENT_RELOAD_FAILED'
+      );
+    }
+
+    return true;
+  }
+
+  /* =====================================================
+     12) DIŞA AÇILAN FONKSİYONLAR VE OLAYLAR
+  ===================================================== */
+
+  // Başarılı genel sıfırlama işlemini kesinleştirir.
+  // Sıfırlama öncesi tutulan geçici geri alma
+  // görüntüsünü temizler.
+  function commitCementCalculatorReset() {
+    resetSnapshot = null;
+    return true;
+  }
+
+  window.renderCementCalculator =
+    renderCementCalculator;
+
+  window.validateCementBackupRecords =
+    validateRecords;
+
+  window.resetCementCalculatorData =
+    resetCementCalculatorData;
+
+  window.recoverCementCalculatorData =
+    recoverCementCalculatorData;
+
+  window.reloadCementCalculations =
+    reloadCementCalculations;
+
+  window.commitCementCalculatorReset =
+    commitCementCalculatorReset;
+
+  fields.jobType.addEventListener(
+    'change',
+    updateVisibility
+  );
+
+  fields.wallMaterial.addEventListener(
+    'change',
+    updateVisibility
+  );
+
+  fields.wallBrick.addEventListener('change', () => {
+    updateVisibility();
+    updateMortarPreview();
+  });
+
+  fields.wallOrientation.addEventListener(
+    'change',
+    updateMortarPreview
+  );
+
+  fields.wallJoint.addEventListener(
+    'input',
+    updateMortarPreview
+  );
+
+  fields.plasterLocation.addEventListener(
+    'change',
+    applyPlasterDosage
+  );
+
+  fields.plasterType.addEventListener(
+    'change',
+    applyPlasterDosage
+  );
+
+  fields.tileComb.addEventListener(
+    'change',
+    applyTileConsumption
+  );
+
+  fields.tileApplication.addEventListener(
+    'change',
+    applyTileConsumption
+  );
+
+  fields.submitButton.addEventListener(
+    'click',
+    calculateAndSave
+  );
+
+  fields.wallJoint.placeholder =
+    'Boşsa ' + DEFAULT_JOINT_MM;
+
+  loadCalculations();
+  resetForm();
+  renderCementCalculator();
+
+  window[INITIALIZED_FLAG] = true;
+
 })();
 
 
