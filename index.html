@@ -8972,7 +8972,8 @@ const MODULE_BACKUP_KEYS = [
   'insaTakip_constructionProgress',
   'insaTakip_agendaEntries',
   'insaTakip_workProgramTasks',
-  'insaTakip_masonryCalculations'
+  'insaTakip_masonryCalculations',
+  'insaTakip_cementCalculations'
 ];
 
 
@@ -9008,6 +9009,15 @@ if (key === 'insaTakip_masonryCalculations') {
     return typeof window.validateMasonryBackupRecords === 'function' &&
       window.validateMasonryBackupRecords(parsedValue) === true;
   } catch (masonryErr) {
+    return false;
+  }
+}
+
+if (key === 'insaTakip_cementCalculations') {
+  try {
+    return typeof window.validateCementBackupRecords === 'function' &&
+      window.validateCementBackupRecords(parsedValue) === true;
+  } catch (cementErr) {
     return false;
   }
 }
@@ -9128,6 +9138,16 @@ function reloadModuleDataFromStorage() {
     }
     window.reloadWorkProgramTasks();
   });
+
+runModuleRefresh('Çimento Hesabı', () => {
+  if (typeof window.reloadCementCalculations !== 'function') {
+    throw new Error('Çimento Hesabı yükleme fonksiyonu bulunamadı.');
+  }
+
+  if (window.reloadCementCalculations() !== true) {
+    throw new Error('Çimento Hesabı kayıtları yüklenemedi.');
+  }
+});
 
   if (moduleErrors.length > 0) {
     const error = new Error(
@@ -9580,7 +9600,8 @@ function resetSystemData() {
     'insaTakip_planningMainBudget',
     'insaTakip_concreteCalculations',
     'insaTakip_rebarCalculations',
-    'insaTakip_masonryCalculations'
+    'insaTakip_masonryCalculations',
+    'insaTakip_cementCalculations'
   ];
   let memoryBackup = null;
   const storageBackup = {};
@@ -9634,6 +9655,8 @@ function resetSystemData() {
     localStorage.removeItem('insaTakip_planningMainBudget');
     localStorage.removeItem('insaTakip_concreteCalculations');
     localStorage.removeItem('insaTakip_rebarCalculations');
+    localStorage.removeItem('insaTakip_masonryCalculations');
+    localStorage.removeItem('insaTakip_cementCalculations');
     if (saveData() !== true) {
       throw new Error('RESET_SAVE_FAILED');
     }
@@ -9649,7 +9672,12 @@ function resetSystemData() {
 ) {
   throw new Error('MASONRY_RESET_FAILED');
 }
-    
+    if (
+  typeof window.resetCementCalculatorData !== 'function' ||
+  window.resetCementCalculatorData() !== true
+) {
+  throw new Error('CEMENT_RESET_FAILED');
+}
  } catch (err) {
   console.error('Sistem sıfırlama hatası:', err);
   let rollbackOk = false;
@@ -9689,18 +9717,31 @@ function resetSystemData() {
       }
     }
 
-    let masonryRecoveryOk = false;
+   let masonryRecoveryOk = false;
+let cementRecoveryOk = false;
 
-    if (verified) {
-      if (typeof window.recoverMasonryCalculatorData !== 'function') {
-        throw new Error('MASONRY_RECOVERY_UNAVAILABLE');
-      }
+if (verified) {
+  try {
+    masonryRecoveryOk =
+      typeof window.recoverMasonryCalculatorData === 'function' &&
+      window.recoverMasonryCalculatorData() === true;
+  } catch (masonryErr) {
+    console.error('Masonry geri alma hatası:', masonryErr);
+  }
 
-      masonryRecoveryOk =
-        window.recoverMasonryCalculatorData() === true;
-    }
+  try {
+    cementRecoveryOk =
+      typeof window.recoverCementCalculatorData === 'function' &&
+      window.recoverCementCalculatorData() === true;
+  } catch (cementErr) {
+    console.error('Çimento geri alma hatası:', cementErr);
+  }
+}
 
-    rollbackOk = verified && masonryRecoveryOk;
+rollbackOk =
+  verified &&
+  masonryRecoveryOk &&
+  cementRecoveryOk;
 
   } catch (rollbackErr) {
     console.error('Sıfırlama rollback hatası:', rollbackErr);
@@ -9801,6 +9842,12 @@ try {
   }
 
   window.renderMasonryCalculator();
+  
+  if (typeof window.renderCementCalculator !== 'function') {
+  throw new Error('CEMENT_RENDER_UNAVAILABLE');
+}
+
+window.renderCementCalculator();
 
 } catch (renderErr) {
   console.error('Sıfırlama sonrası arayüz çizim hatası:', renderErr);
