@@ -9539,7 +9539,277 @@ const moduleKeysToRestore = MODULE_BACKUP_KEYS.filter(key =>
 
 window.handleSystemImport = handleSystemImport;
 
- 
+function resetSystemData() {
+  // 1) Finansal kilit kontrolü (tanımsızsa güvenli tarafta kal)
+  if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
+    showToast('Kritik Hata: Sistem finansal güvenlik kilidi altındadır. Sıfırlama yapılamaz!', 'error');
+    return;
+  }
+
+  // 2) Yedek uyarısı + açık onay
+  const warningConfirmed = confirm(
+  "DİKKAT: Tüm sistem verileri (malzemeler, satın almalar, bütçe hareketleri, cari hesaplar, kategoriler, bütçe planlaması ve simülasyon verileri, ajanda kayıtları ve inşaat ilerlemesi) silinecek.\n\n" +
+   "Bütçe planlaması, ajanda ve inşaat ilerlemesi verileri yedeğe dahildir; ancak eski yedeklerde bulunmayabilir.\n\n" +
+    "Devam etmeden önce mevcut verilerinizin yedeğini indirdiğinizden emin olun. Bu işlem geri alınamaz.\n\n" +
+    "Devam etmek istiyor musunuz? (İptal derseniz işlem durdurulur)"
+  );
+  if (!warningConfirmed) return;
+
+  const typed = prompt("Sıfırlamayı onaylamak için SIFIRLA yazın:");
+  if (typed === null || typed.trim().toUpperCase() !== 'SIFIRLA') {
+    showToast('Sıfırlama iptal edildi.', 'info');
+    return;
+  }
+
+  // Planlama arayüzünü güvenli şekilde yenile
+  const refreshPlanningUI = () => {
+    if (typeof updateBudgetPlanningSummary === 'function') updateBudgetPlanningSummary();
+    if (typeof renderPlanningMaterialsTable === 'function') renderPlanningMaterialsTable();
+    if (typeof renderBudgetSimulationTrackingCards === 'function') renderBudgetSimulationTrackingCards();
+  };
+
+  // 3) İşlem öncesi bellek + localStorage yedeği
+  const resetKeys = [
+    'insaTakip_materials',
+    'insaTakip_purchases',
+    'insaTakip_budget',
+    'insaTakip_categories',
+    'insaTakip_cariList',
+    'insaTakip_theme',
+    'insaTakip_planningMaterials',
+    'insaTakip_planningMainBudget',
+    'insaTakip_concreteCalculations',
+    'insaTakip_rebarCalculations',
+    'insaTakip_masonryCalculations'
+  ];
+  let memoryBackup = null;
+  const storageBackup = {};
+
+  try {
+    memoryBackup = {
+      theme: appData.theme,
+      categories: JSON.parse(JSON.stringify(appData.categoriesData)),
+      materials: JSON.parse(JSON.stringify(materials)),
+      purchases: JSON.parse(JSON.stringify(purchases)),
+      budget: JSON.parse(JSON.stringify(budgetTransactions)),
+      cari: JSON.parse(JSON.stringify(cariList)),
+      activeCariId: typeof activeCariId !== 'undefined' ? activeCariId : null,
+      planningMaterials: JSON.parse(JSON.stringify(planningMaterials)),
+      planningMainBudget: planningMainBudget
+    };
+    resetKeys.forEach(k => {
+      const val = localStorage.getItem(k);
+      storageBackup[k] = { exists: val !== null, value: val };
+    });
+  } catch (backupErr) {
+    console.error('Sıfırlama öncesi yedek alınamadı:', backupErr);
+    showToast('Kritik Hata: Güvenlik yedeği alınamadı, sıfırlama iptal edildi. Veriler değiştirilmedi.', 'error');
+    return;
+  }
+
+  if (
+    !memoryBackup.categories || typeof memoryBackup.categories !== 'object' || Array.isArray(memoryBackup.categories) ||
+    !Array.isArray(memoryBackup.materials) || !Array.isArray(memoryBackup.purchases) ||
+    !Array.isArray(memoryBackup.budget) || !Array.isArray(memoryBackup.cari) ||
+    !Array.isArray(memoryBackup.planningMaterials)
+  ) {
+    showToast('Kritik Hata: Yedek geçersiz formatta, sıfırlama iptal edildi. Veriler değiştirilmedi.', 'error');
+    return;
+  }
+
+  // 4) Sıfırlama (try/catch)
+  try {
+    materials = [];
+    purchases = [];
+    budgetTransactions = [];
+    cariList = [];
+    activeCariId = null;
+    planningMaterials = [];
+    planningMainBudget = 0;
+    appData.categoriesData = JSON.parse(JSON.stringify(defaultCategoriesData)); // güvenli kopya
+    // appData.theme'e dokunulmuyor: tema korunur
+
+    // saveData() planlama anahtarlarını yazmadığı için ayrıca temizleniyor
+    localStorage.removeItem('insaTakip_planningMaterials');
+    localStorage.removeItem('insaTakip_planningMainBudget');
+    localStorage.removeItem('insaTakip_concreteCalculations');
+    localStorage.removeItem('insaTakip_rebarCalculations');
+    if (saveData() !== true) {
+      throw new Error('RESET_SAVE_FAILED');
+    }
+    if (
+  typeof window.resetRebarCalculatorData === 'function' &&
+  window.resetRebarCalculatorData() !== true
+) {
+  throw new Error('REBAR_RESET_FAILED');
+}
+    if (
+  typeof window.resetMasonryCalculatorData !== 'function' ||
+  window.resetMasonryCalculatorData() !== true
+) {
+  throw new Error('MASONRY_RESET_FAILED');
+}
+    
+ } catch (err) {
+  console.error('Sistem sıfırlama hatası:', err);
+  let rollbackOk = false;
+
+  try {
+    appData.theme = memoryBackup.theme;
+    appData.categoriesData = memoryBackup.categories;
+    materials = memoryBackup.materials;
+    purchases = memoryBackup.purchases;
+    budgetTransactions = memoryBackup.budget;
+    cariList = memoryBackup.cari;
+    activeCariId = memoryBackup.activeCariId;
+    planningMaterials = memoryBackup.planningMaterials;
+    planningMainBudget = memoryBackup.planningMainBudget;
+
+    for (const key of resetKeys) {
+      const info = storageBackup[key];
+      if (info.exists) {
+        localStorage.setItem(key, info.value);
+      } else {
+        localStorage.removeItem(key);
+      }
+    }
+
+    let verified = true;
+
+    for (const key of resetKeys) {
+      const info = storageBackup[key];
+      const currentValue = localStorage.getItem(key);
+
+      if (
+        info.exists !== (currentValue !== null) ||
+        (info.exists && info.value !== currentValue)
+      ) {
+        verified = false;
+        break;
+      }
+    }
+
+    let masonryRecoveryOk = false;
+
+    if (verified) {
+      if (typeof window.recoverMasonryCalculatorData !== 'function') {
+        throw new Error('MASONRY_RECOVERY_UNAVAILABLE');
+      }
+
+      masonryRecoveryOk =
+        window.recoverMasonryCalculatorData() === true;
+    }
+
+    rollbackOk = verified && masonryRecoveryOk;
+
+  } catch (rollbackErr) {
+    console.error('Sıfırlama rollback hatası:', rollbackErr);
+    rollbackOk = false;
+  }
+
+  if (rollbackOk) {
+    let uiRefreshOk = false;
+
+    try {
+      renderAll();
+      refreshPlanningUI();
+
+      if (typeof window.renderMasonryCalculator !== 'function') {
+        throw new Error('MASONRY_RENDER_UNAVAILABLE');
+      }
+
+      window.renderMasonryCalculator();
+      uiRefreshOk = true;
+
+    } catch (renderErr) {
+      console.error('Rollback sonrası arayüz çizim hatası:', renderErr);
+    }
+
+    if (uiRefreshOk) {
+      showToast(
+        'Sıfırlama başarısız oldu, veriler eski haline döndürüldü.',
+        'error'
+      );
+    } else {
+      showToast(
+        'Veriler geri yüklendi ancak arayüz yenilenemedi. Sayfayı yenileyin.',
+        'error'
+      );
+    }
+
+  } else {
+    financialDataLocked = true;
+
+    let lockPersisted = false;
+
+    try {
+      localStorage.setItem('insaTakip_financialDataLocked', 'true');
+      lockPersisted = true;
+
+    } catch (lockErr) {
+      console.error('localStorage kilit yazımı başarısız:', lockErr);
+
+      try {
+        sessionStorage.setItem('insaTakip_financialDataLocked', 'true');
+        lockPersisted = true;
+
+      } catch (ssErr) {
+        console.error('sessionStorage kilit yazımı başarısız:', ssErr);
+      }
+    }
+
+    showToast(
+      'TEHLİKE: Sıfırlama başarısız oldu veya geri alma doğrulanamadı! Finansal kilit etkinleştirildi. Lütfen manuel yedeğinizi yükleyin.',
+      'error'
+    );
+
+    if (!lockPersisted) {
+      showToast(
+        'KRİTİK HATA: Güvenlik kilidi kalıcı olarak yazılamadı! Sayfayı yenilemeden önce yedeğinizi yükleyin.',
+        'error'
+      );
+    }
+  }
+
+  return;
+}
+  // Ajanda / inşaat ilerlemesi: finansal sıfırlama başarıyla bittikten sonra temizle
+  ['insaTakip_constructionProgress', 'insaTakip_agendaEntries'].forEach(key => {
+    try {
+      localStorage.removeItem(key);
+    } catch (moduleClearErr) {
+      console.error('Modül verisi temizlenemedi:', key, moduleClearErr);
+    }
+  });
+
+  reloadModuleDataFromStorage();
+
+try {
+  if (typeof window.resetConcreteCalculatorData === 'function') {
+    window.resetConcreteCalculatorData();
+  }
+} catch (calcResetErr) {
+  console.error('Hesaplama kayıtları temizlenemedi:', calcResetErr);
+}
+  // Başarılı: veri kaydedildi, arayüz hatası rollback gerektirmez
+try {
+  renderAll();
+  refreshPlanningUI();
+
+  if (typeof window.renderMasonryCalculator !== 'function') {
+    throw new Error('MASONRY_RENDER_UNAVAILABLE');
+  }
+
+  window.renderMasonryCalculator();
+
+} catch (renderErr) {
+  console.error('Sıfırlama sonrası arayüz çizim hatası:', renderErr);
+  showToast('Uyarı: Veriler sıfırlandı ancak arayüz çizilirken hata oluştu. Sayfayı yenileyin.', 'error');
+  return;
+}
+
+showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
+}
 
       function saveData() {
       const entries = [
@@ -17070,10 +17340,8 @@ window.recoverMasonryCalculatorData = recoverMasonryCalculatorData;
 })();
 
 // ==========================================
-// ÇİMEMTO HESABI — BAĞIMSIZ MODÜL
+// ÇİMENTO HESABI — BAĞIMSIZ MODÜL
 // ==========================================
-
-
 
 (() => {
   'use strict';
