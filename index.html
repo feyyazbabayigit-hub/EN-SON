@@ -9154,7 +9154,15 @@ runModuleRefresh('Çimento Hesabı', () => {
     throw new Error('Çimento Hesabı kayıtları yüklenemedi.');
   }
 });
+runModuleRefresh('Beton Hesabı', () => {
+  if (typeof window.reloadConcreteCalculations !== 'function') {
+    throw new Error('Beton Hesabı yükleme fonksiyonu bulunamadı.');
+  }
 
+  if (window.reloadConcreteCalculations() !== true) {
+    throw new Error('Beton Hesabı kayıtları yüklenemedi.');
+  }
+});
   if (moduleErrors.length > 0) {
     const error = new Error(
       'Bazı modüller yedekten yüklenemedi: ' +
@@ -9566,6 +9574,8 @@ const moduleKeysToRestore = MODULE_BACKUP_KEYS.filter(key =>
 window.handleSystemImport = handleSystemImport;
 
 function resetSystemData() {
+  let concreteResetAttempted = false;
+  
   // 1) Finansal kilit kontrolü (tanımsızsa güvenli tarafta kal)
   if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
     showToast('Kritik Hata: Sistem finansal güvenlik kilidi altındadır. Sıfırlama yapılamaz!', 'error');
@@ -9659,8 +9669,6 @@ function resetSystemData() {
     // saveData() planlama anahtarlarını yazmadığı için ayrıca temizleniyor
     localStorage.removeItem('insaTakip_planningMaterials');
     localStorage.removeItem('insaTakip_planningMainBudget');
-    localStorage.removeItem('insaTakip_concreteCalculations');
-    localStorage.removeItem('insaTakip_rebarCalculations');
     if (saveData() !== true) {
       throw new Error('RESET_SAVE_FAILED');
     }
@@ -9681,6 +9689,13 @@ function resetSystemData() {
   window.resetCementCalculatorData() !== true
 ) {
   throw new Error('CEMENT_RESET_FAILED');
+}
+concreteResetAttempted = true;
+if (
+  typeof window.resetConcreteCalculatorData !== 'function' ||
+  window.resetConcreteCalculatorData() !== true
+) {
+  throw new Error('CONCRETE_RESET_FAILED');
 }
  } catch (err) {
   console.error('Sistem sıfırlama hatası:', err);
@@ -9722,7 +9737,8 @@ function resetSystemData() {
     }
 
    let masonryRecoveryOk = false;
-let cementRecoveryOk = false;
+   let cementRecoveryOk = false;
+   let concreteRecoveryOk = false;
 
 if (verified) {
   try {
@@ -9740,12 +9756,25 @@ if (verified) {
   } catch (cementErr) {
     console.error('Çimento geri alma hatası:', cementErr);
   }
+  
+if (concreteResetAttempted) {
+  try {
+    concreteRecoveryOk =
+      typeof window.recoverConcreteCalculatorData === 'function' &&
+      window.recoverConcreteCalculatorData() === true;
+  } catch (concreteRecoveryError) {
+    console.error('Beton kayıtları kurtarılamadı:', concreteRecoveryError);
+  }
+} else {
+  concreteRecoveryOk = true;
+}
 }
 
 rollbackOk =
   verified &&
   masonryRecoveryOk &&
-  cementRecoveryOk;
+  cementRecoveryOk &&
+  concreteRecoveryOk;
 
   } catch (rollbackErr) {
     console.error('Sıfırlama rollback hatası:', rollbackErr);
@@ -9834,13 +9863,6 @@ window.renderCementCalculator();
 
   reloadModuleDataFromStorage();
 
-try {
-  if (typeof window.resetConcreteCalculatorData === 'function') {
-    window.resetConcreteCalculatorData();
-  }
-} catch (calcResetErr) {
-  console.error('Hesaplama kayıtları temizlenemedi:', calcResetErr);
-}
   // Başarılı: veri kaydedildi, arayüz hatası rollback gerektirmez
 try {
   renderAll();
@@ -9866,7 +9888,9 @@ window.renderCementCalculator();
 if (typeof window.commitCementCalculatorReset === 'function') {
   window.commitCementCalculatorReset();
 }
-
+if (typeof window.commitConcreteCalculatorReset === 'function') {
+  window.commitConcreteCalculatorReset();
+}
 showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
 }
 
@@ -15199,7 +15223,74 @@ addHistoryValue(
       fields.historyList.appendChild(card);
     });
   }
+
+let concreteResetSnapshot = null;
+
 window.resetConcreteCalculatorData = function () {
+  let previousRaw;
+
+  // 1. Önce mevcut kayıtları oku.
+  try {
+    previousRaw = localStorage.getItem(STORAGE_KEY);
+  } catch (error) {
+    storageError = 'Beton kayıtları okunamadığı için sıfırlama yapılamadı.';
+    console.error('Beton kayıtları okunamadı:', error);
+    return false;
+  }
+
+  // 2. Mevcut kayıtları doğrula.
+  if (previousRaw !== null) {
+    try {
+      const parsed = JSON.parse(previousRaw);
+
+      if (!Array.isArray(parsed) || !parsed.every(isValidRecord)) {
+        storageError = 'Beton kayıtları geçersiz; sıfırlama engellendi.';
+        return false;
+      }
+    } catch (error) {
+      storageError = 'Beton kayıtları bozuk; sıfırlama engellendi.';
+      return false;
+    }
+  }
+
+  // 3. Geri dönüş yedeğini oluştur.
+  concreteResetSnapshot = {
+    exists: previousRaw !== null,
+    raw: previousRaw
+  };
+
+  // 4. Kalıcı kaydı sil ve doğrula.
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+
+    if (localStorage.getItem(STORAGE_KEY) !== null) {
+      throw new Error('Beton kayıtları silme doğrulamasından geçmedi.');
+    }
+  } catch (error) {
+    // Silme başarısızsa eski veriyi geri yüklemeyi dene.
+    try {
+      if (previousRaw !== null) {
+        localStorage.setItem(STORAGE_KEY, previousRaw);
+      }
+
+      const restoredRaw = localStorage.getItem(STORAGE_KEY);
+
+      if (restoredRaw !== previousRaw) {
+        throw new Error('Beton kayıtları geri yüklenemedi.');
+      }
+    } catch (restoreError) {
+      storageError = 'Beton kayıtları geri yüklenemedi. Veri güvenliği kilitlendi.';
+      console.error('Beton sıfırlama geri yükleme hatası:', restoreError);
+      return false;
+    }
+
+    concreteResetSnapshot = null;
+    storageError = 'Beton kayıtları silinemedi; eski kayıtlar korundu.';
+    console.error('Beton sıfırlama hatası:', error);
+    return false;
+  }
+
+  // 5. Belleği ve formu sıfırla.
   calculations = [];
   editingCalculationId = null;
   storageError = null;
@@ -15215,7 +15306,60 @@ window.resetConcreteCalculatorData = function () {
   updateDimensionPlaceholders();
   renderCalculationTotals();
   renderHistory();
+
+  return true;
 };
+
+window.recoverConcreteCalculatorData = function () {
+ if (!concreteResetSnapshot) {
+  return true;
+}
+
+  try {
+    if (concreteResetSnapshot.exists) {
+      localStorage.setItem(STORAGE_KEY, concreteResetSnapshot.raw);
+    } else {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+
+    const restoredRaw = localStorage.getItem(STORAGE_KEY);
+
+    if (restoredRaw !== (
+      concreteResetSnapshot.exists ? concreteResetSnapshot.raw : null
+    )) {
+      throw new Error('Beton kayıtları kurtarma doğrulamasından geçmedi.');
+    }
+
+    loadCalculations();
+    if (storageError) {
+      throw new Error('Beton kayıtları geri yüklendi ancak okunamadı.');
+    }
+
+    editingCalculationId = null;
+    calculateButton.textContent = 'Hesapla ve Kaydet';
+
+    updateDimensionPlaceholders();
+    renderCalculationTotals();
+    renderHistory();
+
+    concreteResetSnapshot = null;
+    return true;
+  } catch (error) {
+    storageError = 'Beton kayıtları kurtarılamadı; veri güvenliği kilitlendi.';
+    console.error('Beton kayıt kurtarma hatası:', error);
+    return false;
+  }
+};
+
+window.commitConcreteCalculatorReset = function () {
+  if (!concreteResetSnapshot) {
+    return true;
+  }
+
+  concreteResetSnapshot = null;
+  return true;
+};
+
   function saveCalculation(record, replaceId = null) {
     if (storageError) {
       throw new Error(
@@ -15343,7 +15487,22 @@ notify(
   renderCalculationTotals();
   renderHistory();
 });
+window.reloadConcreteCalculations = function () {
+  loadCalculations();
 
+  if (storageError) {
+    return false;
+  }
+
+  editingCalculationId = null;
+  calculateButton.textContent = 'Hesapla ve Kaydet';
+
+  renderCalculationTotals();
+  updateDimensionPlaceholders();
+  renderHistory();
+
+  return true;
+};
   window[INITIALIZED_FLAG] = true;
   renderHistory();
 })();
