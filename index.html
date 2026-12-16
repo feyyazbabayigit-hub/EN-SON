@@ -4654,6 +4654,7 @@ const titles = {
     'concrete-calculator': 'Beton Hesabı',
     'rebar-calculator': 'Demir Hesabı',
     'masonry-calculator': 'Tuğla & Gazbeton Hesabı',
+    'cement-calculator': 'Çimento Hesabı',
     'cari': 'Cari Hesap Yönetimi',
     'categories': 'Kategori & Kalem Kütüphanesi',
     'budget': 'Bütçe & Finans Kontrolü',
@@ -4703,6 +4704,11 @@ if (tabName === 'home') {
   } else if (tabName === 'rebar-calculator') {
   if (typeof window.renderRebarCalculator === 'function') {
     window.renderRebarCalculator();
+  }
+  
+  } else if (tabName === 'cement-calculator') {
+  if (typeof window.renderCementCalculator === 'function') {
+    window.renderCementCalculator();
   }
   
 } else if (tabName === 'construction-progress') {
@@ -9655,8 +9661,6 @@ function resetSystemData() {
     localStorage.removeItem('insaTakip_planningMainBudget');
     localStorage.removeItem('insaTakip_concreteCalculations');
     localStorage.removeItem('insaTakip_rebarCalculations');
-    localStorage.removeItem('insaTakip_masonryCalculations');
-    localStorage.removeItem('insaTakip_cementCalculations');
     if (saveData() !== true) {
       throw new Error('RESET_SAVE_FAILED');
     }
@@ -9760,6 +9764,11 @@ rollbackOk =
       }
 
       window.renderMasonryCalculator();
+      if (typeof window.renderCementCalculator !== 'function') {
+  throw new Error('CEMENT_RENDER_UNAVAILABLE');
+}
+
+window.renderCementCalculator();
       uiRefreshOk = true;
 
     } catch (renderErr) {
@@ -9853,6 +9862,9 @@ window.renderCementCalculator();
   console.error('Sıfırlama sonrası arayüz çizim hatası:', renderErr);
   showToast('Uyarı: Veriler sıfırlandı ancak arayüz çizilirken hata oluştu. Sayfayı yenileyin.', 'error');
   return;
+}
+if (typeof window.commitCementCalculatorReset === 'function') {
+  window.commitCementCalculatorReset();
 }
 
 showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
