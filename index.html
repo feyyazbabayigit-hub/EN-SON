@@ -9163,6 +9163,16 @@ runModuleRefresh('Beton Hesabı', () => {
     throw new Error('Beton Hesabı kayıtları yüklenemedi.');
   }
 });
+  runModuleRefresh('Demir Hesabı', () => {
+    if (typeof window.reloadRebarCalculations !== 'function') {
+      throw new Error('Demir Hesabı yükleme fonksiyonu bulunamadı.');
+    }
+
+    if (window.reloadRebarCalculations() !== true) {
+      throw new Error('Demir Hesabı kayıtları yüklenemedi.');
+    }
+  });
+
   if (moduleErrors.length > 0) {
     const error = new Error(
       'Bazı modüller yedekten yüklenemedi: ' +
@@ -9575,6 +9585,7 @@ window.handleSystemImport = handleSystemImport;
 
 function resetSystemData() {
   let concreteResetAttempted = false;
+  let rebarResetAttempted = false;
   
   // 1) Finansal kilit kontrolü (tanımsızsa güvenli tarafta kal)
   if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
@@ -9672,18 +9683,20 @@ function resetSystemData() {
     if (saveData() !== true) {
       throw new Error('RESET_SAVE_FAILED');
     }
+    rebarResetAttempted = true;
+
     if (
-  typeof window.resetRebarCalculatorData === 'function' &&
-  window.resetRebarCalculatorData() !== true
-) {
-  throw new Error('REBAR_RESET_FAILED');
-}
+      typeof window.resetRebarCalculatorData !== 'function' ||
+      window.resetRebarCalculatorData() !== true
+      ) {
+       throw new Error('REBAR_RESET_FAILED');
+    }
     if (
-  typeof window.resetMasonryCalculatorData !== 'function' ||
-  window.resetMasonryCalculatorData() !== true
-) {
-  throw new Error('MASONRY_RESET_FAILED');
-}
+    typeof window.resetMasonryCalculatorData !== 'function' ||
+     window.resetMasonryCalculatorData() !== true
+     ) {
+        throw new Error('MASONRY_RESET_FAILED');
+    }
     if (
   typeof window.resetCementCalculatorData !== 'function' ||
   window.resetCementCalculatorData() !== true
@@ -9736,11 +9749,23 @@ if (
       }
     }
 
-   let masonryRecoveryOk = false;
-   let cementRecoveryOk = false;
-   let concreteRecoveryOk = false;
-
-if (verified) {
+  let masonryRecoveryOk = false;
+  let cementRecoveryOk = false;
+  let concreteRecoveryOk = false;
+  let rebarRecoveryOk = false;
+   
+  if (verified) {
+    if (rebarResetAttempted) {
+    try {
+      rebarRecoveryOk =
+        typeof window.recoverRebarCalculatorData === 'function' &&
+        window.recoverRebarCalculatorData() === true;
+    } catch (rebarErr) {
+      console.error('Demir geri alma hatası:', rebarErr);
+    }
+  } else {
+    rebarRecoveryOk = true;
+  }
   try {
     masonryRecoveryOk =
       typeof window.recoverMasonryCalculatorData === 'function' &&
@@ -9774,7 +9799,8 @@ rollbackOk =
   verified &&
   masonryRecoveryOk &&
   cementRecoveryOk &&
-  concreteRecoveryOk;
+  concreteRecoveryOk &&
+  rebarRecoveryOk;
 
   } catch (rollbackErr) {
     console.error('Sıfırlama rollback hatası:', rollbackErr);
@@ -9798,6 +9824,11 @@ rollbackOk =
 }
 
 window.renderCementCalculator();
+if (typeof window.renderRebarCalculator !== 'function') {
+  throw new Error('REBAR_RENDER_UNAVAILABLE');
+}
+
+window.renderRebarCalculator();
       uiRefreshOk = true;
 
     } catch (renderErr) {
@@ -9880,6 +9911,12 @@ try {
 
 window.renderCementCalculator();
 
+if (typeof window.renderRebarCalculator !== 'function') {
+  throw new Error('REBAR_RENDER_UNAVAILABLE');
+}
+
+window.renderRebarCalculator();
+
 } catch (renderErr) {
   console.error('Sıfırlama sonrası arayüz çizim hatası:', renderErr);
   showToast('Uyarı: Veriler sıfırlandı ancak arayüz çizilirken hata oluştu. Sayfayı yenileyin.', 'error');
@@ -9891,6 +9928,19 @@ if (typeof window.commitCementCalculatorReset === 'function') {
 if (typeof window.commitConcreteCalculatorReset === 'function') {
   window.commitConcreteCalculatorReset();
 }
+
+if (
+  typeof window.commitRebarCalculatorReset !== 'function' ||
+  window.commitRebarCalculatorReset() !== true
+) {
+  financialDataLocked = true;
+  showToast(
+    'Demir Hesabı sıfırlama onayı başarısız. Veri güvenliği kilidi etkin.',
+    'error'
+  );
+  return;
+}
+
 showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
 }
 
@@ -15565,6 +15615,109 @@ window.reloadConcreteCalculations = function () {
   let editingCalculationId = null;
   let storageError = null;
   let storageReadBlocked = false;
+  const LOCK_KEY = 'insaTakipLock_rebarCalculations';
+  let rebarResetSnapshot = null;
+  let rebarLockInMemory = false;
+
+
+  function renderRebarView() {
+    try {
+      updateUnitWeight();
+      updateCalculationModeUI();
+      renderTotals();
+      renderHistory();
+    } catch (error) {
+      console.error('Demir Hesabı arayüz yenileme hatası:', error);
+    }
+  }
+
+  function isRebarLocked() {
+    if (rebarLockInMemory) return true;
+
+    try {
+      if (localStorage.getItem(LOCK_KEY) === 'true') return true;
+    } catch (error) {
+      return true;
+    }
+
+    try {
+      return sessionStorage.getItem(LOCK_KEY) === 'true';
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function preserveRebarSnapshot() {
+    const snapshot = rebarResetSnapshot;
+
+    if (!snapshot || !snapshot.exists) return true;
+    if (typeof snapshot.raw !== 'string') return false;
+
+    return createCorruptBackup(snapshot.raw) !== null;
+  }
+
+  function persistRebarLock(reason, preserveSnapshot) {
+    rebarLockInMemory = true;
+    storageReadBlocked = true;
+    storageError = reason || 'Demir Hesabı veri güvenliği kilidi etkin.';
+
+    let backupOk = true;
+
+    if (preserveSnapshot === true) {
+      backupOk = preserveRebarSnapshot();
+      if (!backupOk) {
+        console.error('Demir Hesabı snapshot yedeği doğrulanamadı.');
+      }
+    }
+
+    let localOk = false;
+    let sessionOk = false;
+
+    try {
+      localStorage.setItem(LOCK_KEY, 'true');
+      localOk = localStorage.getItem(LOCK_KEY) === 'true';
+    } catch (error) {
+      console.error('Demir Hesabı kalıcı kilit hatası:', error);
+    }
+
+    try {
+      sessionStorage.setItem(LOCK_KEY, 'true');
+      sessionOk = sessionStorage.getItem(LOCK_KEY) === 'true';
+    } catch (error) {
+      console.error('Demir Hesabı oturum kilit hatası:', error);
+    }
+
+    renderRebarView();
+
+    return backupOk && (localOk || sessionOk);
+  }
+
+  function clearRebarLock() {
+    let localCleared = false;
+    let sessionCleared = false;
+
+    try {
+      localStorage.removeItem(LOCK_KEY);
+      localCleared = localStorage.getItem(LOCK_KEY) === null;
+    } catch (error) {
+      console.error('Demir Hesabı kalıcı kilit kaldırılamadı:', error);
+    }
+
+    try {
+      sessionStorage.removeItem(LOCK_KEY);
+      sessionCleared = sessionStorage.getItem(LOCK_KEY) === null;
+    } catch (error) {
+      console.error('Demir Hesabı oturum kilidi kaldırılamadı:', error);
+    }
+
+    if (localCleared && sessionCleared) {
+      rebarLockInMemory = false;
+      return true;
+    }
+
+    return false;
+  }
+
 
   function notify(message, type) {
     if (typeof window.showToast === 'function') {
@@ -15667,6 +15820,11 @@ function normalizeRecord(record) {
   }
 
  function loadCalculations() {
+    if (isRebarLocked()) {
+    storageReadBlocked = true;
+    storageError = 'Demir Hesabı veri güvenliği kilitli. Önce kurtarma işlemi yapılmalıdır.';
+    return;
+  }
   let raw;
 
   try {
@@ -15866,15 +16024,27 @@ function updateCalculationModeUI() {
   });
 }
 
+
   function persistCalculations(nextCalculations) {
+    if (isRebarLocked()) {
+      throw new Error(
+        'Demir Hesabı veri güvenliği kilitli; kayıt yapılamaz.'
+      );
+    }
+
     const serialized = JSON.stringify(nextCalculations);
     let previousRaw;
 
     try {
       previousRaw = localStorage.getItem(STORAGE_KEY);
     } catch (readError) {
-      storageReadBlocked = true;
-      throw new Error('Önceki Demir Hesabı verisi okunamadı; kayıt yapılamadı.');
+      persistRebarLock(
+        'Önceki Demir Hesabı verisi okunamadı; güvenlik kilidi etkin.',
+        false
+      );
+      throw new Error(
+        'Önceki Demir Hesabı verisi okunamadı; kayıt yapılamadı.'
+      );
     }
 
     try {
@@ -15884,6 +16054,8 @@ function updateCalculationModeUI() {
         throw new Error('Yerel depolama yazma doğrulaması başarısız oldu.');
       }
     } catch (writeError) {
+      let rollbackOk = false;
+
       try {
         if (previousRaw === null) {
           localStorage.removeItem(STORAGE_KEY);
@@ -15891,17 +16063,28 @@ function updateCalculationModeUI() {
           localStorage.setItem(STORAGE_KEY, previousRaw);
         }
 
-        if (localStorage.getItem(STORAGE_KEY) !== previousRaw) {
-          throw new Error('Önceki Demir Hesabı verisi doğrulanamadı.');
-        }
+        rollbackOk =
+          localStorage.getItem(STORAGE_KEY) === previousRaw;
       } catch (rollbackError) {
-        storageReadBlocked = true;
-        console.error('Demir Hesabı yazma rollback/doğrulama hatası:', rollbackError);
+        console.error(
+          'Demir Hesabı yazma rollback hatası:',
+          rollbackError
+        );
+      }
+
+      if (!rollbackOk) {
+        persistRebarLock(
+          'Demir Hesabı yazma hatası sonrası geri yükleme başarısız. Veri güvenliği kilidi etkin.',
+          previousRaw !== null
+        );
       }
 
       const failure = new Error(
-        'Kayıt yazılamadı; mevcut Demir Hesabı verileri korundu.'
+        rollbackOk
+          ? 'Kayıt yazılamadı; önceki veriler geri yüklendi.'
+          : 'Kayıt yazılamadı; geri yükleme başarısız olduğu için güvenlik kilidi etkinleştirildi.'
       );
+
       failure.cause = writeError;
       throw failure;
     }
@@ -16266,6 +16449,91 @@ function renderHistory() {
   renderTotals();
   renderHistory();
 }
+  function reloadRebarCalculations() {
+    if (isRebarLocked()) {
+      storageReadBlocked = true;
+      storageError = 'Demir Hesabı veri güvenliği kilitli.';
+      renderRebarView();
+      return false;
+    }
+
+    try {
+      loadCalculations();
+
+      if (storageReadBlocked) {
+        return false;
+      }
+
+      renderRebarView();
+      return true;
+    } catch (error) {
+      storageReadBlocked = true;
+      storageError = 'Demir Hesabı kayıtları yeniden yüklenemedi.';
+      console.error('Demir Hesabı yeniden yükleme hatası:', error);
+      renderRebarView();
+      return false;
+    }
+  }
+
+  function recoverRebarCalculatorData() {
+    const snapshot = rebarResetSnapshot;
+
+    if (!snapshot || typeof snapshot.exists !== 'boolean') {
+      return false;
+    }
+
+    try {
+      if (snapshot.exists) {
+        if (typeof snapshot.raw !== 'string') {
+          throw new Error('Demir Hesabı kurtarma verisi geçersiz.');
+        }
+
+        localStorage.setItem(STORAGE_KEY, snapshot.raw);
+
+        if (localStorage.getItem(STORAGE_KEY) !== snapshot.raw) {
+          throw new Error('Demir Hesabı verisi doğrulanamadı.');
+        }
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+
+        if (localStorage.getItem(STORAGE_KEY) !== null) {
+          throw new Error('Demir Hesabı boş veri durumu doğrulanamadı.');
+        }
+      }
+
+      calculations = [];
+      loadCalculations();
+
+      if (storageReadBlocked) {
+        throw new Error('Demir Hesabı kurtarma sonrası yükleme başarısız.');
+      }
+
+      rebarResetSnapshot = null;
+      clearRebarLock();
+      renderRebarView();
+
+      return true;
+    } catch (error) {
+      persistRebarLock(
+        'Demir Hesabı kurtarma doğrulanamadı. Veri güvenliği kilidi etkin.',
+        true
+      );
+
+      console.error('Demir Hesabı kurtarma hatası:', error);
+      return false;
+    }
+  }
+
+  function commitRebarCalculatorReset() {
+    if (rebarLockInMemory || isRebarLocked()) {
+      return false;
+    }
+
+    rebarResetSnapshot = null;
+    return true;
+  }
+
+
 
   function resetRebarCalculatorData() {
     let previousRaw;
@@ -16273,11 +16541,21 @@ function renderHistory() {
     try {
       previousRaw = localStorage.getItem(STORAGE_KEY);
     } catch (error) {
+      persistRebarLock(
+        'Demir Hesabı sıfırlama öncesi veriler okunamadı. Güvenlik kilidi etkin.',
+        false
+      );
+
       storageError = 'Demir Hesabı kayıtları okunamadığı için sıfırlanamadı.';
       console.error('Demir Hesabı sıfırlama öncesi okuma hatası:', error);
       notify(storageError, 'error');
       return false;
     }
+
+    rebarResetSnapshot = {
+      exists: previousRaw !== null,
+      raw: previousRaw
+    };
 
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -16286,22 +16564,19 @@ function renderHistory() {
         throw new Error('Sıfırlama depolama doğrulamasından geçmedi.');
       }
     } catch (error) {
-      try {
-        if (previousRaw === null) {
-          localStorage.removeItem(STORAGE_KEY);
-        } else {
-          localStorage.setItem(STORAGE_KEY, previousRaw);
-        }
+      const recovered = recoverRebarCalculatorData();
 
-        if (localStorage.getItem(STORAGE_KEY) !== previousRaw) {
-          throw new Error('Önceki kayıt verisi geri yüklenemedi.');
-        }
-      } catch (rollbackError) {
-        storageReadBlocked = true;
-        console.error('Demir Hesabı sıfırlama rollback hatası:', rollbackError);
+      if (!recovered) {
+        persistRebarLock(
+          'Demir Hesabı sıfırlama ve geri yükleme başarısız. Güvenlik kilidi etkin.',
+          true
+        );
       }
 
-      storageError = 'Demir Hesabı sıfırlanamadı; mevcut kayıtlar korundu.';
+      storageError = recovered
+        ? 'Demir Hesabı sıfırlanamadı; önceki kayıtlar geri yüklendi.'
+        : 'Demir Hesabı sıfırlanamadı; veri güvenliği kilidi etkin.';
+
       console.error('Demir Hesabı sıfırlama hatası:', error);
       notify(storageError, 'error');
       return false;
@@ -16311,6 +16586,7 @@ function renderHistory() {
     storageReadBlocked = false;
     storageError = null;
     editingCalculationId = null;
+
     fields.floor.value = 'Temel';
     fields.element.value = 'Kolon';
     fields.diameter.value = '12';
@@ -16323,8 +16599,10 @@ function renderHistory() {
     updateUnitWeight();
     renderTotals();
     renderHistory();
+
     return true;
   }
+
 
   loadCalculations();
   updateUnitWeight();
@@ -16348,6 +16626,9 @@ fields.floor.addEventListener('change', () => {
 
   window.renderRebarCalculator = renderRebarCalculator;
   window.resetRebarCalculatorData = resetRebarCalculatorData;
+  window.recoverRebarCalculatorData = recoverRebarCalculatorData;
+  window.commitRebarCalculatorReset = commitRebarCalculatorReset;
+  window.reloadRebarCalculations = reloadRebarCalculations;
   window[INITIALIZED_FLAG] = true;
 })();
 
