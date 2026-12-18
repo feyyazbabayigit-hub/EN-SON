@@ -9586,6 +9586,7 @@ window.handleSystemImport = handleSystemImport;
 function resetSystemData() {
   let concreteResetAttempted = false;
   let rebarResetAttempted = false;
+  let progressAgendaResetAttempted = false;
   
   // 1) Finansal kilit kontrolü (tanımsızsa güvenli tarafta kal)
   if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
@@ -9628,7 +9629,9 @@ function resetSystemData() {
     'insaTakip_concreteCalculations',
     'insaTakip_rebarCalculations',
     'insaTakip_masonryCalculations',
-    'insaTakip_cementCalculations'
+    'insaTakip_cementCalculations',
+    'insaTakip_constructionProgress',
+    'insaTakip_agendaEntries'
   ];
   let memoryBackup = null;
   const storageBackup = {};
@@ -9710,6 +9713,20 @@ if (
 ) {
   throw new Error('CONCRETE_RESET_FAILED');
 }
+progressAgendaResetAttempted = true;
+
+['insaTakip_constructionProgress', 'insaTakip_agendaEntries'].forEach(key => {
+  localStorage.removeItem(key);
+
+  if (localStorage.getItem(key) !== null) {
+    throw new Error('MODULE_KEY_CLEAR_FAILED: ' + key);
+  }
+});
+
+if (reloadModuleDataFromStorage() !== true) {
+  throw new Error('MODULE_RELOAD_FAILED');
+}
+
  } catch (err) {
   console.error('Sistem sıfırlama hatası:', err);
   let rollbackOk = false;
@@ -9829,6 +9846,18 @@ if (typeof window.renderRebarCalculator !== 'function') {
 }
 
 window.renderRebarCalculator();
+
+if (progressAgendaResetAttempted) {
+  if (typeof window.initConstructionProgress !== 'function') {
+    throw new Error('CONSTRUCTION_PROGRESS_RELOAD_UNAVAILABLE');
+  }
+  window.initConstructionProgress();
+
+  if (typeof window.reloadAgendaEntries !== 'function') {
+    throw new Error('AGENDA_RELOAD_UNAVAILABLE');
+  }
+  window.reloadAgendaEntries();
+}
       uiRefreshOk = true;
 
     } catch (renderErr) {
@@ -9883,18 +9912,6 @@ window.renderRebarCalculator();
 
   return;
 }
-  // Ajanda / inşaat ilerlemesi: finansal sıfırlama başarıyla bittikten sonra temizle
-  ['insaTakip_constructionProgress', 'insaTakip_agendaEntries'].forEach(key => {
-    try {
-      localStorage.removeItem(key);
-    } catch (moduleClearErr) {
-      console.error('Modül verisi temizlenemedi:', key, moduleClearErr);
-    }
-  });
-
-  if (reloadModuleDataFromStorage() !== true) {
-  throw new Error('MODULE_RELOAD_FAILED');
-    }
 
   // Başarılı: veri kaydedildi, arayüz hatası rollback gerektirmez
    try {
