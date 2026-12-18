@@ -9770,6 +9770,7 @@ if (reloadModuleDataFromStorage() !== true) {
   let cementRecoveryOk = false;
   let concreteRecoveryOk = false;
   let rebarRecoveryOk = false;
+  let progressAgendaRecoveryOk = false;
    
   if (verified) {
     if (rebarResetAttempted) {
@@ -9848,15 +9849,19 @@ if (typeof window.renderRebarCalculator !== 'function') {
 window.renderRebarCalculator();
 
 if (progressAgendaResetAttempted) {
-  if (typeof window.initConstructionProgress !== 'function') {
-    throw new Error('CONSTRUCTION_PROGRESS_RELOAD_UNAVAILABLE');
+  if (
+    typeof window.initConstructionProgress !== 'function' ||
+    window.initConstructionProgress() !== true
+  ) {
+    throw new Error('CONSTRUCTION_PROGRESS_RELOAD_FAILED');
   }
-  window.initConstructionProgress();
 
-  if (typeof window.reloadAgendaEntries !== 'function') {
-    throw new Error('AGENDA_RELOAD_UNAVAILABLE');
+  if (
+    typeof window.reloadAgendaEntries !== 'function' ||
+    window.reloadAgendaEntries() !== true
+  ) {
+    throw new Error('AGENDA_RELOAD_FAILED');
   }
-  window.reloadAgendaEntries();
 }
       uiRefreshOk = true;
 
@@ -13233,9 +13238,10 @@ syncConstructionGroupAccordionUI('ince');
         renderConstructionProgress();
       }
 
-      function initConstructionProgress() {
+         function initConstructionProgress() {
         loadConstructionProgressState();
-        renderConstructionProgress();
+         renderConstructionProgress();
+        return true;
       }
 
       window.renderConstructionProgress = renderConstructionProgress;
@@ -13649,11 +13655,12 @@ function updateFilterButtons() {
   }
   
     // Yedekten geri yükleme veya sıfırlama sonrası ajandayı yenile
-  window.reloadAgendaEntries = function () {
-    resetForm();
-    loadEntries();
-    renderEntries();
-  };
+ window.reloadAgendaEntries = function () {
+  resetForm();
+  loadEntries();
+  renderEntries();
+  return true;
+};
 
 })();
 
