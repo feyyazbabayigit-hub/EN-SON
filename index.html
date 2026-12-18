@@ -9892,10 +9892,12 @@ window.renderRebarCalculator();
     }
   });
 
-  reloadModuleDataFromStorage();
+  if (reloadModuleDataFromStorage() !== true) {
+  throw new Error('MODULE_RELOAD_FAILED');
+    }
 
   // Başarılı: veri kaydedildi, arayüz hatası rollback gerektirmez
-try {
+   try {
   renderAll();
   refreshPlanningUI();
 
@@ -16501,7 +16503,14 @@ function renderHistory() {
         }
       }
 
+      if (clearRebarLock() !== true) {
+        throw new Error('Demir Hesabı güvenlik kilidi kaldırılamadı.');
+      }
+
+      storageReadBlocked = false;
+      storageError = null;
       calculations = [];
+
       loadCalculations();
 
       if (storageReadBlocked) {
@@ -16509,7 +16518,6 @@ function renderHistory() {
       }
 
       rebarResetSnapshot = null;
-      clearRebarLock();
       renderRebarView();
 
       return true;
@@ -16536,6 +16544,13 @@ function renderHistory() {
 
 
   function resetRebarCalculatorData() {
+        if (isRebarLocked()) {
+      storageError =
+        'Demir Hesabı veri güvenliği kilitli; kurtarma tamamlanmadan sıfırlama yapılamaz.';
+      notify(storageError, 'error');
+      return false;
+    }
+    
     let previousRaw;
 
     try {
