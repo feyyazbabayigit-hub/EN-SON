@@ -9124,19 +9124,25 @@ function reloadModuleDataFromStorage() {
     renderBudgetSimulationTrackingCards()
   );
 
-  runModuleRefresh('İnşaat ilerleme modülü', () => {
-    if (typeof window.initConstructionProgress !== 'function') {
-      throw new Error('İnşaat ilerleme yükleme fonksiyonu bulunamadı.');
-    }
-    window.initConstructionProgress();
-  });
+runModuleRefresh('İnşaat ilerleme modülü', () => {
+  if (typeof window.initConstructionProgress !== 'function') {
+    throw new Error('İnşaat ilerleme yükleme fonksiyonu bulunamadı.');
+  }
+
+  if (window.initConstructionProgress() !== true) {
+    throw new Error('İnşaat ilerleme kayıtları yüklenemedi.');
+  }
+});
 
   runModuleRefresh('Günlük ajanda', () => {
-    if (typeof window.reloadAgendaEntries !== 'function') {
-      throw new Error('Ajanda yükleme fonksiyonu bulunamadı.');
-    }
-    window.reloadAgendaEntries();
-  });
+  if (typeof window.reloadAgendaEntries !== 'function') {
+    throw new Error('Ajanda yükleme fonksiyonu bulunamadı.');
+  }
+
+  if (window.reloadAgendaEntries() !== true) {
+    throw new Error('Ajanda kayıtları yüklenemedi.');
+  }
+});
 
   runModuleRefresh('İş Programı', () => {
     if (typeof window.reloadWorkProgramTasks !== 'function') {
@@ -9586,6 +9592,8 @@ window.handleSystemImport = handleSystemImport;
 function resetSystemData() {
   let concreteResetAttempted = false;
   let rebarResetAttempted = false;
+  let masonryResetAttempted = false;
+  let cementResetAttempted = false;
   let progressAgendaResetAttempted = false;
   
   // 1) Finansal kilit kontrolü (tanımsızsa güvenli tarafta kal)
@@ -9694,26 +9702,33 @@ function resetSystemData() {
       ) {
        throw new Error('REBAR_RESET_FAILED');
     }
+    
+    masonryResetAttempted = true;
+    
     if (
     typeof window.resetMasonryCalculatorData !== 'function' ||
      window.resetMasonryCalculatorData() !== true
      ) {
         throw new Error('MASONRY_RESET_FAILED');
     }
+    
+    cementResetAttempted = true;
+    
     if (
-  typeof window.resetCementCalculatorData !== 'function' ||
-  window.resetCementCalculatorData() !== true
-) {
-  throw new Error('CEMENT_RESET_FAILED');
-}
-concreteResetAttempted = true;
-if (
-  typeof window.resetConcreteCalculatorData !== 'function' ||
-  window.resetConcreteCalculatorData() !== true
-) {
-  throw new Error('CONCRETE_RESET_FAILED');
-}
-progressAgendaResetAttempted = true;
+    typeof window.resetCementCalculatorData !== 'function' ||
+     window.resetCementCalculatorData() !== true
+      ) {
+        throw new Error('CEMENT_RESET_FAILED');
+    }
+    concreteResetAttempted = true;
+     if (
+     typeof window.resetConcreteCalculatorData !== 'function' ||
+     window.resetConcreteCalculatorData() !== true
+      ) {
+        throw new Error('CONCRETE_RESET_FAILED');
+      }
+      
+    progressAgendaResetAttempted = true;
 
 ['insaTakip_constructionProgress', 'insaTakip_agendaEntries'].forEach(key => {
   localStorage.removeItem(key);
@@ -9784,14 +9799,19 @@ if (reloadModuleDataFromStorage() !== true) {
   } else {
     rebarRecoveryOk = true;
   }
+if (masonryResetAttempted) {
   try {
     masonryRecoveryOk =
       typeof window.recoverMasonryCalculatorData === 'function' &&
       window.recoverMasonryCalculatorData() === true;
   } catch (masonryErr) {
-    console.error('Masonry geri alma hatası:', masonryErr);
+    console.error('Tuğla & Gazbeton geri alma hatası:', masonryErr);
   }
+} else {
+  masonryRecoveryOk = true;
+}
 
+  if (cementResetAttempted) {
   try {
     cementRecoveryOk =
       typeof window.recoverCementCalculatorData === 'function' &&
@@ -9799,6 +9819,9 @@ if (reloadModuleDataFromStorage() !== true) {
   } catch (cementErr) {
     console.error('Çimento geri alma hatası:', cementErr);
   }
+} else {
+  cementRecoveryOk = true;
+}
   
 if (concreteResetAttempted) {
   try {
@@ -9811,6 +9834,19 @@ if (concreteResetAttempted) {
 } else {
   concreteRecoveryOk = true;
 }
+if (progressAgendaResetAttempted) {
+  try {
+    progressAgendaRecoveryOk =
+      typeof window.initConstructionProgress === 'function' &&
+      window.initConstructionProgress() === true &&
+      typeof window.reloadAgendaEntries === 'function' &&
+      window.reloadAgendaEntries() === true;
+  } catch (progressAgendaErr) {
+    console.error('Ajanda ve İnşaat İlerlemesi geri alma hatası:', progressAgendaErr);
+  }
+} else {
+  progressAgendaRecoveryOk = true;
+}
 }
 
 rollbackOk =
@@ -9818,7 +9854,8 @@ rollbackOk =
   masonryRecoveryOk &&
   cementRecoveryOk &&
   concreteRecoveryOk &&
-  rebarRecoveryOk;
+  rebarRecoveryOk &&
+  progressAgendaRecoveryOk;
 
   } catch (rollbackErr) {
     console.error('Sıfırlama rollback hatası:', rollbackErr);
@@ -9848,21 +9885,7 @@ if (typeof window.renderRebarCalculator !== 'function') {
 
 window.renderRebarCalculator();
 
-if (progressAgendaResetAttempted) {
-  if (
-    typeof window.initConstructionProgress !== 'function' ||
-    window.initConstructionProgress() !== true
-  ) {
-    throw new Error('CONSTRUCTION_PROGRESS_RELOAD_FAILED');
-  }
 
-  if (
-    typeof window.reloadAgendaEntries !== 'function' ||
-    window.reloadAgendaEntries() !== true
-  ) {
-    throw new Error('AGENDA_RELOAD_FAILED');
-  }
-}
       uiRefreshOk = true;
 
     } catch (renderErr) {
