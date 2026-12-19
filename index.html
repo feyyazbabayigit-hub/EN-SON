@@ -9144,12 +9144,17 @@ runModuleRefresh('İnşaat ilerleme modülü', () => {
   }
 });
 
-  runModuleRefresh('İş Programı', () => {
-    if (typeof window.reloadWorkProgramTasks !== 'function') {
-      throw new Error('İş Programı yükleme fonksiyonu bulunamadı.');
-    }
-    window.reloadWorkProgramTasks();
-  });
+runModuleRefresh('İş Programı', () => {
+  if (typeof window.reloadWorkProgramTasks !== 'function') {
+    throw new Error('İş Programı yükleme fonksiyonu bulunamadı.');
+  }
+
+  const tasks = window.reloadWorkProgramTasks();
+
+  if (!Array.isArray(tasks)) {
+    throw new Error('İş Programı görevleri geçerli formatta yüklenemedi.');
+  }
+});
 
 runModuleRefresh('Çimento Hesabı', () => {
   if (typeof window.reloadCementCalculations !== 'function') {
