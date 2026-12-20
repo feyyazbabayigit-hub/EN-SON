@@ -9600,6 +9600,7 @@ function resetSystemData() {
   let masonryResetAttempted = false;
   let cementResetAttempted = false;
   let progressAgendaResetAttempted = false;
+  let workProgramResetAttempted = false;
   
   // 1) Finansal kilit kontrolü (tanımsızsa güvenli tarafta kal)
   if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
@@ -9644,7 +9645,8 @@ function resetSystemData() {
     'insaTakip_masonryCalculations',
     'insaTakip_cementCalculations',
     'insaTakip_constructionProgress',
-    'insaTakip_agendaEntries'
+    'insaTakip_agendaEntries',
+    'insaTakip_workProgramTasks'
   ];
   let memoryBackup = null;
   const storageBackup = {};
@@ -9733,9 +9735,12 @@ function resetSystemData() {
         throw new Error('CONCRETE_RESET_FAILED');
       }
       
-    progressAgendaResetAttempted = true;
+   progressAgendaResetAttempted = true;
 
-['insaTakip_constructionProgress', 'insaTakip_agendaEntries'].forEach(key => {
+[
+  'insaTakip_constructionProgress',
+  'insaTakip_agendaEntries'
+].forEach(key => {
   localStorage.removeItem(key);
 
   if (localStorage.getItem(key) !== null) {
@@ -9743,10 +9748,17 @@ function resetSystemData() {
   }
 });
 
+workProgramResetAttempted = true;
+
+localStorage.removeItem('insaTakip_workProgramTasks');
+
+if (localStorage.getItem('insaTakip_workProgramTasks') !== null) {
+  throw new Error('WORK_PROGRAM_RESET_FAILED');
+}
+
 if (reloadModuleDataFromStorage() !== true) {
   throw new Error('MODULE_RELOAD_FAILED');
 }
-
  } catch (err) {
   console.error('Sistem sıfırlama hatası:', err);
   let rollbackOk = false;
@@ -9791,6 +9803,7 @@ if (reloadModuleDataFromStorage() !== true) {
   let concreteRecoveryOk = false;
   let rebarRecoveryOk = false;
   let progressAgendaRecoveryOk = false;
+  let workProgramRecoveryOk = false;
    
   if (verified) {
     if (rebarResetAttempted) {
@@ -9852,6 +9865,21 @@ if (progressAgendaResetAttempted) {
 } else {
   progressAgendaRecoveryOk = true;
 }
+
+if (workProgramResetAttempted) {
+  try {
+    const restoredTasks =
+      typeof window.reloadWorkProgramTasks === 'function'
+        ? window.reloadWorkProgramTasks()
+        : null;
+
+    workProgramRecoveryOk = Array.isArray(restoredTasks);
+  } catch (workProgramErr) {
+    console.error('İş Programı geri alma hatası:', workProgramErr);
+  }
+} else {
+  workProgramRecoveryOk = true;
+}
 }
 
 rollbackOk =
@@ -9860,7 +9888,8 @@ rollbackOk =
   cementRecoveryOk &&
   concreteRecoveryOk &&
   rebarRecoveryOk &&
-  progressAgendaRecoveryOk;
+  progressAgendaRecoveryOk &&
+  workProgramRecoveryOk;
 
   } catch (rollbackErr) {
     console.error('Sıfırlama rollback hatası:', rollbackErr);
@@ -13119,48 +13148,82 @@ function toggleConstructionGroup(groupKey) {
           .replace(/'/g, '&#39;');
       }
 
-      function normalizeConstructionStages(rawData) {
-        const completedMap = new Map();
+      
+function normalizeConstructionStages(rawData) {
+  if (
+    !Array.isArray(rawData) &&
+    (!rawData || typeof rawData !== 'object')
+  ) {
+    throw new Error('CONSTRUCTION_PROGRESS_INVALID_FORMAT');
+  }
 
-        if (Array.isArray(rawData)) {
-          rawData.forEach(item => {
-            if (item && typeof item.id === 'string') {
-              completedMap.set(item.id, Boolean(item.completed));
-            }
-          });
-        } else if (rawData && typeof rawData === 'object') {
-          Object.keys(rawData).forEach(key => {
-            const val = rawData[key];
-            if (typeof val === 'boolean') {
-              completedMap.set(key, val);
-            } else if (val && typeof val === 'object') {
-              completedMap.set(key, Boolean(val.completed));
-            }
-          });
-        }
+  const completedMap = new Map();
 
-        return CONSTRUCTION_STAGES_DEFAULT.map(stage => ({
-          id: stage.id,
-          group: stage.group,
-          title: stage.title,
-          completed: completedMap.has(stage.id) ? Boolean(completedMap.get(stage.id)) : false
-        }));
+  if (Array.isArray(rawData)) {
+    rawData.forEach(item => {
+      if (
+        !item ||
+        typeof item !== 'object' ||
+        typeof item.id !== 'string' ||
+        typeof item.completed !== 'boolean'
+      ) {
+        throw new Error('CONSTRUCTION_PROGRESS_INVALID_RECORD');
       }
 
-      function loadConstructionProgressState() {
-        try {
-          const rawJson = localStorage.getItem(CONSTRUCTION_PROGRESS_STORAGE_KEY);
-          if (!rawJson) {
-            constructionStagesState = normalizeConstructionStages([]);
-            return constructionStagesState;
-          }
-          const parsed = JSON.parse(rawJson);
-          constructionStagesState = normalizeConstructionStages(parsed);
-        } catch (err) {
-          constructionStagesState = normalizeConstructionStages([]);
-        }
-        return constructionStagesState;
+      if (!CONSTRUCTION_STAGES_DEFAULT.some(stage => stage.id === item.id)) {
+        throw new Error('CONSTRUCTION_PROGRESS_UNKNOWN_STAGE');
       }
+
+      completedMap.set(item.id, item.completed);
+    });
+  } else {
+    Object.keys(rawData).forEach(key => {
+      const val = rawData[key];
+
+      if (!CONSTRUCTION_STAGES_DEFAULT.some(stage => stage.id === key)) {
+        throw new Error('CONSTRUCTION_PROGRESS_UNKNOWN_STAGE');
+      }
+
+      if (typeof val === 'boolean') {
+        completedMap.set(key, val);
+      } else if (
+        val &&
+        typeof val === 'object' &&
+        typeof val.completed === 'boolean'
+      ) {
+        completedMap.set(key, val.completed);
+      } else {
+        throw new Error('CONSTRUCTION_PROGRESS_INVALID_RECORD');
+      }
+    });
+  }
+
+  return CONSTRUCTION_STAGES_DEFAULT.map(stage => ({
+    id: stage.id,
+    group: stage.group,
+    title: stage.title,
+    completed: completedMap.has(stage.id)
+      ? completedMap.get(stage.id)
+      : false
+  }));
+}
+
+
+     
+function loadConstructionProgressState() {
+  const rawJson = localStorage.getItem(CONSTRUCTION_PROGRESS_STORAGE_KEY);
+
+  if (rawJson === null) {
+    constructionStagesState = normalizeConstructionStages([]);
+    return constructionStagesState;
+  }
+
+  const parsed = JSON.parse(rawJson);
+  constructionStagesState = normalizeConstructionStages(parsed);
+
+  return constructionStagesState;
+}
+
 
       function saveConstructionProgressState() {
         try {
@@ -16532,9 +16595,13 @@ function renderHistory() {
   function recoverRebarCalculatorData() {
     const snapshot = rebarResetSnapshot;
 
-    if (!snapshot || typeof snapshot.exists !== 'boolean') {
-      return false;
-    }
+    if (!snapshot) {
+  return !(rebarLockInMemory || isRebarLocked());
+}
+
+if (typeof snapshot.exists !== 'boolean') {
+  return false;
+}
 
     try {
       if (snapshot.exists) {
@@ -16695,6 +16762,9 @@ fields.floor.addEventListener('change', () => {
   window.resetRebarCalculatorData = resetRebarCalculatorData;
   window.recoverRebarCalculatorData = recoverRebarCalculatorData;
   window.commitRebarCalculatorReset = commitRebarCalculatorReset;
+  window.isRebarCalculatorLocked = function () {
+  return rebarLockInMemory || isRebarLocked();
+  };
   window.reloadRebarCalculations = reloadRebarCalculations;
   window[INITIALIZED_FLAG] = true;
 })();
@@ -17786,10 +17856,10 @@ function resetMasonryCalculatorData() {
 
 
 function recoverMasonryCalculatorData() {
-  if (!resetSnapshot) {
-    console.error('Tuğla & Gazbeton geri alma yedeği bulunamadı.');
-    return false;
-  }
+ if (!resetSnapshot) {
+  // Reset veri değiştirmeden döndüyse kurtarılacak bir şey yok.
+  return !(storageReadBlocked || isLocked());
+}
 
   try {
     const snapshot = resetSnapshot;
@@ -17895,7 +17965,17 @@ window.renderMasonryCalculator = renderMasonryCalculator;
 window.validateMasonryBackupRecords = validateRecords;
 window.resetMasonryCalculatorData = resetMasonryCalculatorData;
 window.recoverMasonryCalculatorData = recoverMasonryCalculatorData;
+function commitMasonryCalculatorReset() {
+  if (storageReadBlocked || isLocked()) return false;
+  resetSnapshot = null;
+  return true;
+}
 
+window.commitMasonryCalculatorReset = commitMasonryCalculatorReset;
+
+window.isMasonryCalculatorLocked = function () {
+  return storageReadBlocked || isLocked();
+};
 
   updateProductOptions();
   loadCalculations();
@@ -19830,6 +19910,11 @@ window.recoverMasonryCalculatorData = recoverMasonryCalculatorData;
 
   window.commitCementCalculatorReset =
     commitCementCalculatorReset;
+    
+      window.isCementCalculatorLocked = function () {
+    return storageReadBlocked || isLocked();
+  };
+    
 
   fields.jobType.addEventListener(
     'change',
