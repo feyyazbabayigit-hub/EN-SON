@@ -17834,6 +17834,37 @@ fields.floor.addEventListener('change', () => {
       return false;
     }
   }
+  
+    function queueMasonryDeferredBackup(rawValue, reason) {
+    if (
+      typeof rawValue !== 'string' ||
+      typeof bootstrapSecurityState !== 'object' ||
+      bootstrapSecurityState === null ||
+      !Array.isArray(bootstrapSecurityState.deferredCorruptBackups)
+    ) {
+      return false;
+    }
+
+    const alreadyQueued = bootstrapSecurityState.deferredCorruptBackups.some(
+      entry =>
+        entry &&
+        entry.key === STORAGE_KEY &&
+        entry.raw === rawValue &&
+        entry.reason === reason &&
+        entry.dropped === null
+    );
+
+    if (!alreadyQueued) {
+      bootstrapSecurityState.deferredCorruptBackups.push({
+        key: STORAGE_KEY,
+        raw: rawValue,
+        reason: reason,
+        dropped: null
+      });
+    }
+
+    return true;
+  }
 
   function loadCalculations() {
     if (isLocked()) {
@@ -17844,51 +17875,52 @@ fields.floor.addEventListener('change', () => {
       return false;
     }
 
+    let lastReadRaw = null;
+    let failureReason = 'STORAGE_READ_FAILED';
+
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
+      lastReadRaw = raw;
 
       if (raw === null) {
         calculations = [];
+        storageReadBlocked = false;
+        storageError = null;
+        updateLockUI();
         return true;
       }
 
+      failureReason = 'INVALID_JSON';
       const parsed = JSON.parse(raw);
 
       if (!validateRecords(parsed)) {
+        failureReason = 'INVALID_MASONRY_DATA';
         throw new Error('INVALID_MASONRY_DATA');
       }
 
       calculations = parsed;
+      storageReadBlocked = false;
+      storageError = null;
+      updateLockUI();
       return true;
 
     } catch (error) {
       console.error('Tuğla & Gazbeton veri okuma hatası:', error);
 
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+      let backupQueued = false;
 
-        if (raw !== null) {
-          const backupKey =
-            CORRUPT_BACKUP_PREFIX + Date.now();
-
-          localStorage.setItem(backupKey, raw);
-
-          if (localStorage.getItem(backupKey) !== raw) {
-            throw new Error('CORRUPT_BACKUP_VERIFY_FAILED');
-          }
-        }
-      } catch (backupError) {
-        console.error(
-          'Bozuk veri yedekleme hatası:',
-          backupError
-        );
+      if (lastReadRaw !== null) {
+        backupQueued = queueMasonryDeferredBackup(lastReadRaw, failureReason);
       }
 
-      persistLock(
-        'Kayıtlar okunamadı veya geçersiz formatta. Veri koruma kilidi etkin.'
-      );
-
+      storageReadBlocked = true;
+      storageError = lastReadRaw === null
+        ? 'Kayıtlar okunamadı. Veri koruma kilidi bellekte etkin.'
+        : backupQueued
+          ? 'Kayıtlar okunamadı veya geçersiz formatta. Ham veri ertelemeli yedekleme kuyruğuna alındı ve veri koruma kilidi bellekte etkin.'
+          : 'Kayıtlar okunamadı veya geçersiz formatta. Ham veri yedekleme kuyruğuna alınamadı; veri koruma kilidi bellekte etkin.';
       calculations = [];
+      updateLockUI();
       return false;
     }
   }
