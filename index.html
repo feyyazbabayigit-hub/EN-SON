@@ -4072,6 +4072,10 @@ if (financialIntegrityReport && (!financialIntegrityReport.isValid || financialI
 
     function handleNewCariSubmit(event) {
       event.preventDefault();
+            if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
+        showToast('Kritik Hata: Sistem finansal güvenlik kilidi altındadır. İşlem yapılamaz!', 'error');
+        return;
+      }
       const nameInput = document.getElementById('newCariName');
       const phoneInput = document.getElementById('newCariPhone');
       const typeInput = document.getElementById('newCariType'); 
@@ -4437,6 +4441,10 @@ function renderCariDetail(cari) {
     }
 
     function deleteCari(cariId) {
+            if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
+        showToast('Kritik Hata: Sistem finansal güvenlik kilidi altındadır. İşlem yapılamaz!', 'error');
+        return;
+      }
       const cari = cariList.find(c => c.id == cariId);
       if (!cari) return;
 
@@ -5603,6 +5611,10 @@ function switchSimSubTab(subTab) {
 function handleInlineMaterialSubmit(e) {
   e.preventDefault();
 
+  if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
+    showToast('Kritik Hata: Sistem finansal güvenlik kilidi altındadır. İşlem yapılamaz!', 'error');
+    return;
+  }
   const stage = document.getElementById('inlineMatStage').value;
   const name = document.getElementById('inlineMatCategory').value;
   const amount = Math.max(0, parseFloat(document.getElementById('inlineMatAmount').value) || 0);
@@ -5984,6 +5996,10 @@ function handleInlineMaterialSubmit(e) {
 
    
 function saveEditingMaterial(id) {
+    if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
+    showToast('Kritik Hata: Sistem finansal güvenlik kilidi altındadır. İşlem yapılamaz!', 'error');
+    return;
+  }
   const amountInput = document.getElementById(`editAmount_${id}`);
   const priceInput = document.getElementById(`editPrice_${id}`);
 
@@ -6079,6 +6095,11 @@ function saveEditingMaterial(id) {
     }
 
        function deleteMaterial(id) {
+        
+          if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
+    showToast('Kritik Hata: Sistem finansal güvenlik kilidi altındadır. İşlem yapılamaz!', 'error');
+    return;
+  }
   const target = materials.find(m => m.id == id);
   if (!target) return;
 
@@ -8741,6 +8762,11 @@ function categoryCompareKey(value) {
 
     function addNewMainCategory(e) {
   e.preventDefault();
+  
+    if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
+    showToast('Kritik Hata: Sistem finansal güvenlik kilidi altındadır. İşlem yapılamaz!', 'error');
+    return;
+  }
 
   const input = document.getElementById('newMainCategoryInput');
   if (!input) return;
@@ -8794,6 +8820,11 @@ const categoriesBackup = cloneCategoriesData();
 }
 
     function deleteMainCategory(catName) {
+      
+        if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
+    showToast('Kritik Hata: Sistem finansal güvenlik kilidi altındadır. İşlem yapılamaz!', 'error');
+    return;
+  }
   const linkedMaterials = (materials || []).filter(m => m.stage === catName);
   const linkedPurchases = (purchases || []).filter(p => p.stage === catName);
   const linkedBudget = (budgetTransactions || []).filter(b => b.category === catName);
@@ -8834,6 +8865,11 @@ const categoriesBackup = cloneCategoriesData();
 
     function addCustomItemToCategory(event, catName) {
   event.preventDefault();
+  
+    if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
+    showToast('Kritik Hata: Sistem finansal güvenlik kilidi altındadır. İşlem yapılamaz!', 'error');
+    return;
+  }
 
   const inputEl = event.currentTarget.querySelector('input');
 if (!inputEl) return;
@@ -8868,6 +8904,11 @@ const exists = appData.categoriesData[catName].some(
 }
 
     function removeCategoryItem(catName, itemName) {
+      
+        if (typeof financialDataLocked === 'undefined' || financialDataLocked) {
+    showToast('Kritik Hata: Sistem finansal güvenlik kilidi altındadır. İşlem yapılamaz!', 'error');
+    return;
+  }
   if (!confirm(`"${itemName}" ürününü süzgeçten silmek istiyor musunuz?`)) return;
 
   if (appData.categoriesData[catName]) {
