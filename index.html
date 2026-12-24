@@ -9594,6 +9594,320 @@ const moduleKeysToRestore = MODULE_BACKUP_KEYS.filter(key =>
 
 window.handleSystemImport = handleSystemImport;
 
+
+const FINANCIAL_LOCK_STORAGE_KEY = 'insaTakip_financialDataLocked';
+const SYSTEM_RESET_JOURNAL_KEY = 'insaTakip_systemResetInProgress';
+
+// Tek noktadan kalıcı finansal kilit. true: en az bir depoya yazıldı.
+function engageFinancialLock(reason) {
+  financialDataLocked = true;
+
+  let localOk = false;
+  let sessionOk = false;
+
+  try {
+    localStorage.setItem(FINANCIAL_LOCK_STORAGE_KEY, 'true');
+    localOk = localStorage.getItem(FINANCIAL_LOCK_STORAGE_KEY) === 'true';
+  } catch (error) {
+    console.error('localStorage kilit yazımı başarısız:', error);
+  }
+
+  try {
+    sessionStorage.setItem(FINANCIAL_LOCK_STORAGE_KEY, 'true');
+    sessionOk = sessionStorage.getItem(FINANCIAL_LOCK_STORAGE_KEY) === 'true';
+  } catch (error) {
+    console.error('sessionStorage kilit yazımı başarısız:', error);
+  }
+
+  if (reason) console.error('Finansal kilit etkinleştirildi:', reason);
+
+  return localOk || sessionOk;
+}
+
+function lockAndNotify(reason, message) {
+  const persisted = engageFinancialLock(reason);
+
+  showToast(message, 'error');
+
+  if (!persisted) {
+    showToast(
+      'KRİTİK HATA: Güvenlik kilidi kalıcı olarak yazılamadı! Sayfayı yenilemeden önce yedeğinizi yükleyin.',
+      'error'
+    );
+  }
+
+  return persisted;
+}
+
+// İşlem günlüğü: yarım kalan sıfırlama bir sonraki açılışta kilit üretir.
+function beginSystemResetJournal() {
+  try {
+    localStorage.setItem(SYSTEM_RESET_JOURNAL_KEY, String(Date.now()));
+    return localStorage.getItem(SYSTEM_RESET_JOURNAL_KEY) !== null;
+  } catch (error) {
+    console.error('Sıfırlama işlem kaydı yazılamadı:', error);
+    return false;
+  }
+}
+
+function endSystemResetJournal() {
+  try {
+    localStorage.removeItem(SYSTEM_RESET_JOURNAL_KEY);
+    return localStorage.getItem(SYSTEM_RESET_JOURNAL_KEY) === null;
+  } catch (error) {
+    console.error('Sıfırlama işlem kaydı silinemedi:', error);
+    return false;
+  }
+}
+
+function enforceSystemResetJournalOnStartup() {
+  let pending = false;
+
+  try {
+    pending = localStorage.getItem(SYSTEM_RESET_JOURNAL_KEY) !== null;
+  } catch (error) {
+    pending = true;
+  }
+
+  if (!pending) return;
+
+  engageFinancialLock('Yarım kalmış sistem sıfırlama tespit edildi.');
+
+  const notify = () => {
+    try {
+      showToast(
+        'UYARI: Önceki sistem sıfırlama işlemi yarım kaldı. Finansal kilit etkin; lütfen manuel yedeğinizi yükleyin.',
+        'error'
+      );
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', notify, { once: true });
+  } else {
+    notify();
+  }
+}
+
+function verifyStorageAgainstBackup(keys, backup) {
+  for (const key of keys) {
+    const info = backup[key];
+    let current = null;
+
+    try {
+      current = localStorage.getItem(key);
+    } catch (error) {
+      return false;
+    }
+
+    if (
+      !info ||
+      info.exists !== (current !== null) ||
+      (info.exists && info.value !== current)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function refreshAllSystemUI() {
+  renderAll();
+
+  if (typeof updateBudgetPlanningSummary === 'function') {
+    updateBudgetPlanningSummary();
+  }
+
+  if (typeof renderPlanningMaterialsTable === 'function') {
+    renderPlanningMaterialsTable();
+  }
+
+  if (typeof renderBudgetSimulationTrackingCards === 'function') {
+    renderBudgetSimulationTrackingCards();
+  }
+
+  [
+    'renderMasonryCalculator',
+    'renderCementCalculator',
+    'renderRebarCalculator',
+    'renderConcreteCalculator'
+  ].forEach(name => {
+    if (typeof window[name] !== 'function') {
+      throw new Error(name + '_UNAVAILABLE');
+    }
+
+    window[name]();
+  });
+
+  [
+    'renderWorkProgramTasks',
+    'renderWorkProgramCalendar',
+    'renderWorkProgramGantt'
+  ].forEach(name => {
+    if (typeof window[name] === 'function') {
+      window[name]();
+    }
+  });
+}
+
+function preflightSystemReset() {
+  const required = [
+    'resetRebarCalculatorData',
+    'recoverRebarCalculatorData',
+    'commitRebarCalculatorReset',
+    'isRebarCalculatorLocked',
+
+    'resetMasonryCalculatorData',
+    'recoverMasonryCalculatorData',
+    'commitMasonryCalculatorReset',
+    'isMasonryCalculatorLocked',
+
+    'resetCementCalculatorData',
+    'recoverCementCalculatorData',
+    'commitCementCalculatorReset',
+    'isCementCalculatorLocked',
+
+    'resetConcreteCalculatorData',
+    'recoverConcreteCalculatorData',
+    'commitConcreteCalculatorReset',
+
+    'resetWorkProgramTasksData',
+    'recoverWorkProgramTasksData',
+    'commitWorkProgramReset',
+    'isWorkProgramStorageLocked',
+
+    'renderMasonryCalculator',
+    'renderCementCalculator',
+    'renderRebarCalculator',
+    'renderConcreteCalculator',
+
+    'reloadConstructionProgressStrict',
+    'reloadAgendaEntries'
+  ];
+
+  const missing = required.filter(
+    name => typeof window[name] !== 'function'
+  );
+
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      message: 'Eksik modül işlevleri: ' + missing.join(', ')
+    };
+  }
+
+  const lockChecks = [
+    ['Demir Hesabı', 'isRebarCalculatorLocked'],
+    ['Tuğla & Gazbeton', 'isMasonryCalculatorLocked'],
+    ['Çimento Hesabı', 'isCementCalculatorLocked'],
+    ['İş Programı', 'isWorkProgramStorageLocked']
+  ];
+
+  const locked = lockChecks
+    .filter(([, fn]) => {
+      try {
+        return window[fn]() !== false;
+      } catch (error) {
+        return true;
+      }
+    })
+    .map(([name]) => name);
+
+  if (locked.length > 0) {
+    return {
+      ok: false,
+      message: 'Kilitli modül(ler): ' + locked.join(', ')
+    };
+  }
+
+  return { ok: true, message: '' };
+}
+
+function rollbackSystemReset(ctx) {
+  const { memoryBackup, storageBackup, resetKeys, attempted } = ctx;
+
+  try {
+    appData.theme = memoryBackup.theme;
+    appData.categoriesData = memoryBackup.categories;
+    materials = memoryBackup.materials;
+    purchases = memoryBackup.purchases;
+    budgetTransactions = memoryBackup.budget;
+    cariList = memoryBackup.cari;
+    activeCariId = memoryBackup.activeCariId;
+    planningMaterials = memoryBackup.planningMaterials;
+    planningMainBudget = memoryBackup.planningMainBudget;
+
+    for (const key of resetKeys) {
+      const info = storageBackup[key];
+
+      if (info.exists) {
+        localStorage.setItem(key, info.value);
+      } else {
+        localStorage.removeItem(key);
+      }
+    }
+
+    if (!verifyStorageAgainstBackup(resetKeys, storageBackup)) {
+      return false;
+    }
+
+    const run = (wasAttempted, fn) => {
+      if (!wasAttempted) return true;
+
+      try {
+        return fn() === true;
+      } catch (error) {
+        console.error('Modül geri alma hatası:', error);
+        return false;
+      }
+    };
+
+    const results = [
+      run(attempted.rebar, () =>
+        window.recoverRebarCalculatorData()
+      ),
+
+      run(attempted.masonry, () =>
+        window.recoverMasonryCalculatorData()
+      ),
+
+      run(attempted.cement, () =>
+        window.recoverCementCalculatorData()
+      ),
+
+      run(attempted.concrete, () =>
+        window.recoverConcreteCalculatorData()
+      ),
+
+      run(attempted.progressAgenda, () =>
+        window.reloadConstructionProgressStrict() === true &&
+        window.reloadAgendaEntries() === true
+      ),
+
+      run(attempted.workProgram, () =>
+        window.recoverWorkProgramTasksData()
+      )
+    ];
+
+    if (results.includes(false)) {
+      return false;
+    }
+
+    // Modül kurtarmaları depoyu yeniden yazmış olabilir: son doğrulama.
+    return verifyStorageAgainstBackup(resetKeys, storageBackup);
+
+  } catch (error) {
+    console.error('Sıfırlama rollback hatası:', error);
+    return false;
+  }
+}
+
+enforceSystemResetJournalOnStartup();
+
+
 function resetSystemData() {
   let concreteResetAttempted = false;
   let rebarResetAttempted = false;
@@ -13339,6 +13653,26 @@ syncConstructionGroupAccordionUI('ince');
       window.toggleConstructionStage = toggleConstructionStage;
 window.toggleConstructionGroup = toggleConstructionGroup;
       window.initConstructionProgress = initConstructionProgress;
+      
+      
+window.reloadConstructionProgressStrict = function () {
+  try {
+    const rawJson = localStorage.getItem(CONSTRUCTION_PROGRESS_STORAGE_KEY);
+
+    if (rawJson === null) {
+      constructionStagesState = normalizeConstructionStages([]);
+    } else {
+      const parsed = JSON.parse(rawJson);
+      constructionStagesState = normalizeConstructionStages(parsed);
+    }
+
+    renderConstructionProgress();
+    return true;
+  } catch (err) {
+    return false;
+  }
+};
+
 
       if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', initConstructionProgress, { once: true });
@@ -13385,16 +13719,44 @@ window.toggleConstructionGroup = toggleConstructionGroup;
     });
   }
 
-  function loadEntries() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      const parsed = saved ? JSON.parse(saved) : [];
-      agendaEntries = Array.isArray(parsed) ? parsed : [];
-    } catch (error) {
-      console.error('Ajanda kayıtları yüklenemedi:', error);
-      agendaEntries = [];
-    }
+
+
+function loadEntries() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+
+  if (saved === null) {
+    agendaEntries = [];
+    return agendaEntries;
   }
+
+  const parsed = JSON.parse(saved);
+
+  if (!Array.isArray(parsed)) {
+    throw new Error('AGENDA_INVALID_FORMAT');
+  }
+
+  parsed.forEach(entry => {
+    if (
+      !entry ||
+      typeof entry !== 'object' ||
+      typeof entry.id !== 'string' ||
+      typeof entry.type !== 'string' ||
+      typeof entry.title !== 'string' ||
+      typeof entry.date !== 'string' ||
+      typeof entry.time !== 'string' ||
+      typeof entry.description !== 'string' ||
+      typeof entry.completed !== 'boolean' ||
+      typeof entry.createdAt !== 'string'
+    ) {
+      throw new Error('AGENDA_INVALID_RECORD');
+    }
+  });
+
+  agendaEntries = parsed;
+  return agendaEntries;
+}
+
+
 
   function saveEntries() {
     try {
@@ -13745,12 +14107,18 @@ function updateFilterButtons() {
     initialize();
   }
   
-    // Yedekten geri yükleme veya sıfırlama sonrası ajandayı yenile
+   
+ // Yedekten geri yükleme veya sıfırlama sonrası ajandayı yenile
  window.reloadAgendaEntries = function () {
-  resetForm();
-  loadEntries();
-  renderEntries();
-  return true;
+  try {
+    loadEntries();
+    resetForm();
+    renderEntries();
+    return true;
+  } catch (err) {
+    console.error('Ajanda kayıtları doğrulanamadı:', err);
+    return false;
+  }
 };
 
 })();
@@ -14239,6 +14607,103 @@ function updateFilterButtons() {
     persistTasks(workProgramTasks.filter(task => task.id !== normalizedId));
     return { ...existing };
   }
+  
+  
+  let workProgramResetSnapshot = null;
+
+  function isWorkProgramStorageLocked() {
+    return workProgramStorageLocked === true;
+  }
+
+  function recoverWorkProgramTasksData() {
+    const snapshot = workProgramResetSnapshot;
+
+    if (!snapshot) {
+      return !workProgramStorageLocked;
+    }
+
+    try {
+      if (snapshot.exists) {
+        localStorage.setItem(STORAGE_KEY, snapshot.raw);
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+
+      const current = localStorage.getItem(STORAGE_KEY);
+
+      if (current !== (snapshot.exists ? snapshot.raw : null)) {
+        throw new Error('WORK_PROGRAM_RECOVERY_VERIFY_FAILED');
+      }
+
+      const restored = snapshot.exists
+        ? normalizeTaskList(JSON.parse(snapshot.raw))
+        : [];
+
+      if (restored.length !== snapshot.count) {
+        throw new Error('WORK_PROGRAM_RECOVERY_COUNT_MISMATCH');
+      }
+
+      workProgramTasks = restored;
+      workProgramResetSnapshot = null;
+      return true;
+    } catch (error) {
+      workProgramStorageLocked = true;
+      console.error('İş Programı kurtarma hatası:', error);
+      return false;
+    }
+  }
+
+  function resetWorkProgramTasksData() {
+    if (workProgramStorageLocked) return false;
+    if (workProgramResetSnapshot !== null) return false;
+
+    let raw;
+    let count = 0;
+
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+
+      if (raw !== null) {
+        count = normalizeTaskList(JSON.parse(raw)).length;
+      }
+    } catch (error) {
+      console.error('İş Programı verisi okunamadı veya geçersiz; sıfırlama engellendi:', error);
+      return false;
+    }
+
+    workProgramResetSnapshot = {
+      exists: raw !== null,
+      raw: raw,
+      count: count
+    };
+
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+
+      if (localStorage.getItem(STORAGE_KEY) !== null) {
+        throw new Error('WORK_PROGRAM_RESET_VERIFY_FAILED');
+      }
+
+      workProgramTasks = [];
+      return true;
+    } catch (error) {
+      console.error('İş Programı sıfırlama hatası:', error);
+      recoverWorkProgramTasksData();
+      return false;
+    }
+  }
+
+  function commitWorkProgramReset() {
+    if (workProgramStorageLocked) return false;
+    workProgramResetSnapshot = null;
+    return true;
+  }
+
+  window.isWorkProgramStorageLocked = isWorkProgramStorageLocked;
+  window.resetWorkProgramTasksData = resetWorkProgramTasksData;
+  window.recoverWorkProgramTasksData = recoverWorkProgramTasksData;
+  window.commitWorkProgramReset = commitWorkProgramReset;
+
 
   window.reloadWorkProgramTasks = reloadWorkProgramTasks;
   window.getWorkProgramTasks = getWorkProgramTasks;
@@ -15654,6 +16119,14 @@ notify(
   renderCalculationTotals();
   renderHistory();
 });
+
+window.renderConcreteCalculator = function () {
+  renderCalculationTotals();
+  updateDimensionPlaceholders();
+  renderHistory();
+  return true;
+};
+
 window.reloadConcreteCalculations = function () {
   loadCalculations();
 
