@@ -4732,12 +4732,39 @@ if (tabName === 'home') {
       renderSettingsTab();
     }
 
-    function toggleTheme() {
-      appData.theme = (appData.theme === 'dark') ? 'light' : 'dark';
-      applyTheme();
-      saveData();
-      showToast(`${appData.theme === 'dark' ? 'Koyu' : 'Açık'} tema aktif.`, 'info');
+    
+function toggleTheme() {
+  const previousTheme = appData.theme;
+  const newTheme = previousTheme === 'dark' ? 'light' : 'dark';
+
+  try {
+    localStorage.setItem('insaTakip_theme', newTheme);
+
+    if (localStorage.getItem('insaTakip_theme') !== newTheme) {
+      throw new Error('THEME_SAVE_VERIFY_FAILED');
     }
+
+    appData.theme = newTheme;
+    applyTheme();
+
+    showToast(
+      `${newTheme === 'dark' ? 'Koyu' : 'Açık'} tema aktif.`,
+      'info'
+    );
+  } catch (error) {
+    appData.theme = previousTheme;
+
+    try {
+      applyTheme();
+    } catch (restoreError) {
+      console.error('Tema geri yüklenemedi:', restoreError);
+    }
+
+    showToast('Tema kaydedilemedi. Önceki tema korundu.', 'error');
+    console.error('Tema kaydetme hatası:', error);
+  }
+}
+
 
     function renderSettingsTab() {
       const knob = document.getElementById('theme-toggle-knob');
@@ -10673,8 +10700,7 @@ showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
             cariList: localStorage.getItem('insaTakip_cariList'),
             budget: localStorage.getItem('insaTakip_budget'),
             purchases: localStorage.getItem('insaTakip_purchases'),
-            materials: localStorage.getItem('insaTakip_materials'),
-            financialDataLocked: localStorage.getItem('insaTakip_financialDataLocked')
+            materials: localStorage.getItem('insaTakip_materials')
           };
         } catch (e) {
           throw new Error('LocalStorage yedeği alınamadı!');
