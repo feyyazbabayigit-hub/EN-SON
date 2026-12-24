@@ -3347,6 +3347,87 @@ window.exportSystemData = exportSystemData;
         // 🛡️ Açılış güvenliği: bozuk veya yanlış tipli localStorage verisi uygulamanın açılmasını durdurmasın
     const startupDataWarnings = [];
 
+    // 🛡️ Aşama 1: Bootstrap Security (salt okunur başlangıç tespiti; hiçbir depolama yazması yapmaz)
+    const bootstrapSecurityState = (() => {
+      const state = {
+        storageReadable: false,
+        financialLockPresent: true,
+        systemResetPending: true,
+        capabilities: {
+          webLocks: false,
+          sha256: false
+        },
+        deferredCorruptBackups: [],
+        startupLockReasons: []
+      };
+
+      // 1. localStorage okuma erişimi ve mevcut kilit/reset anahtarları (fail-closed)
+      let lsFinancialLocked = true;
+      let ssFinancialLocked = true;
+      let resetPending = true;
+
+      try {
+        if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') {
+          throw new Error('localStorage okuma için kullanılamıyor.');
+        }
+        lsFinancialLocked = localStorage.getItem('insaTakip_financialDataLocked') === 'true';
+        resetPending = localStorage.getItem('insaTakip_systemResetInProgress') !== null;
+        state.storageReadable = true;
+      } catch (lsErr) {
+        state.storageReadable = false;
+        lsFinancialLocked = true;
+        resetPending = true;
+        state.startupLockReasons.push('localStorage okunamadı (salt okunur güvenlik modu).');
+        console.error('Bootstrap localStorage okuma hatası:', lsErr);
+      }
+
+      // 2. sessionStorage finansal kilit kontrolü (fail-closed)
+      try {
+        if (typeof sessionStorage === 'undefined' || typeof sessionStorage.getItem !== 'function') {
+          throw new Error('sessionStorage okuma için kullanılamıyor.');
+        }
+        ssFinancialLocked = sessionStorage.getItem('insaTakip_financialDataLocked') === 'true';
+      } catch (ssErr) {
+        ssFinancialLocked = true;
+        state.startupLockReasons.push('sessionStorage okunamadı (finansal kilit fail-closed).');
+        console.error('Bootstrap sessionStorage okuma hatası:', ssErr);
+      }
+
+      state.financialLockPresent = lsFinancialLocked || ssFinancialLocked;
+      state.systemResetPending = resetPending;
+
+      if (lsFinancialLocked) {
+        state.startupLockReasons.push('localStorage üzerinde finansal kilit etkin.');
+      }
+      if (ssFinancialLocked) {
+        state.startupLockReasons.push('sessionStorage üzerinde finansal kilit etkin.');
+      }
+      if (resetPending && state.storageReadable) {
+        state.startupLockReasons.push('Yarım kalmış sistem sıfırlama kaydı tespit edildi.');
+      }
+
+      // 3. Yetenek tespitleri (yalnızca tespit; salt okunur açılışı engellemez)
+      try {
+        state.capabilities.webLocks =
+          typeof navigator !== 'undefined' &&
+          !!navigator.locks &&
+          typeof navigator.locks.request === 'function';
+      } catch (lockCapErr) {
+        state.capabilities.webLocks = false;
+      }
+
+      try {
+        state.capabilities.sha256 =
+          typeof crypto !== 'undefined' &&
+          !!crypto.subtle &&
+          typeof crypto.subtle.digest === 'function';
+      } catch (cryptoCapErr) {
+        state.capabilities.sha256 = false;
+      }
+
+      return state;
+    })();
+
     function normalizeObjectArray(parsed) {
       if (!Array.isArray(parsed)) return null;
       const value = parsed.filter(item => item !== null && typeof item === 'object' && !Array.isArray(item));
