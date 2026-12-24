@@ -9047,7 +9047,9 @@ const MODULE_BACKUP_KEYS = [
   'insaTakip_agendaEntries',
   'insaTakip_workProgramTasks',
   'insaTakip_masonryCalculations',
-  'insaTakip_cementCalculations'
+  'insaTakip_cementCalculations',
+  'insaTakip_concreteCalculations',
+  'insaTakip_rebarCalculations'
 ];
 
 
@@ -9095,7 +9097,15 @@ if (key === 'insaTakip_cementCalculations') {
     return false;
   }
 }
+if (key === 'insaTakip_concreteCalculations') {
+  return typeof window.validateConcreteBackupRecords === 'function' &&
+    window.validateConcreteBackupRecords(parsedValue) === true;
+}
 
+if (key === 'insaTakip_rebarCalculations') {
+  return typeof window.validateRebarBackupRecords === 'function' &&
+    window.validateRebarBackupRecords(parsedValue) === true;
+}
   if (key === 'insaTakip_constructionProgress') {
     return parsedValue !== null &&
       typeof parsedValue === 'object';
@@ -15603,6 +15613,10 @@ let storageError = null;
     )
   );
 }
+window.validateConcreteBackupRecords = function(records) {
+  return Array.isArray(records) &&
+    records.every(record => isValidRecord(record));
+};
 
   function loadCalculations() {
     try {
@@ -16450,7 +16464,10 @@ window.reloadConcreteCalculations = function () {
 
   return false;
 }
-
+window.validateRebarBackupRecords = function(records) {
+  return Array.isArray(records) &&
+    records.every(record => isValidRecord(record));
+};
 function normalizeRecord(record) {
   return record.calculationMode === undefined
     ? { ...record, calculationMode: 'piece' }
