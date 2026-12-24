@@ -3473,15 +3473,35 @@ window.exportSystemData = exportSystemData;
 
       if (result && result.dropped === 0) return result.value;
 
-      // Bozuk veya kısmen düzeltilen veri: ham kopyayı sakla (insaTakip_ öneki yok, yedeğe karışmaz)
-      let rawBackupSaved = false;
-      try {
-        localStorage.setItem('insaTakipCorrupt_' + key.replace(/^insaTakip_/, ''), raw);
-        rawBackupSaved = true;
-      } catch (backupErr) {
-        console.error('Bozuk veri kopyası saklanamadı [' + key + ']:', backupErr);
+           // Bozuk veya kısmen düzeltilen veri: doğrudan depolamaya yazma; ham veriyi RAM kuyruğuna al
+      const droppedCount = result ? result.dropped : null;
+      const issueReason = result ? 'PARTIAL_INVALID_ITEMS' : 'INVALID_JSON_OR_SCHEMA';
+      let backupNote = 'ham veri erteleme kuyruğuna alınamadı';
+
+      if (
+        typeof bootstrapSecurityState === 'object' &&
+        bootstrapSecurityState !== null &&
+        Array.isArray(bootstrapSecurityState.deferredCorruptBackups)
+      ) {
+        const alreadyQueued = bootstrapSecurityState.deferredCorruptBackups.some(
+          entry =>
+            entry &&
+            entry.key === key &&
+            entry.raw === raw &&
+            entry.reason === issueReason &&
+            entry.dropped === droppedCount
+        );
+
+        if (!alreadyQueued) {
+          bootstrapSecurityState.deferredCorruptBackups.push({
+            key: key,
+            raw: raw,
+            reason: issueReason,
+            dropped: droppedCount
+          });
+        }
+        backupNote = 'ham veri bellekte korundu, güvenli yazma aşamasına ertelendi';
       }
-      const backupNote = rawBackupSaved ? 'ham kopya saklandı' : 'ham kopya saklanamadı';
 
       if (result) {
         console.error('Açılışta ' + result.dropped + ' geçersiz öğe atlandı [' + key + ']');
@@ -14607,36 +14627,46 @@ function updateFilterButtons() {
       return [];
     }
 
-    function backupInvalidRawData(rawData, problemDescription, cause) {
-      let backupKey;
+        function backupInvalidRawData(rawData, problemDescription, cause) {
+      workProgramStorageLocked = true;
 
-      try {
-        backupKey = createCorruptBackupKey();
-        localStorage.setItem(backupKey, rawData);
+      let queued = false;
+      const issueReason = problemDescription || 'INVALID_WORK_PROGRAM_DATA';
 
-        if (localStorage.getItem(backupKey) !== rawData) {
-          throw new Error('Bozuk veri yedeği doğrulanamadı.');
-        }
-      } catch (backupError) {
-        workProgramStorageLocked = true;
-        console.error('Bozuk İş Programı verisi yedeklenemedi:', backupError);
-
-        const failure = new Error(
-          `${problemDescription} Ham veri yedeklenemedi; ana kayıt değiştirilmedi. ` +
-          'Bellekteki görevler korundu ve İş Programı yazma işlemlerine kilitlendi.'
+      if (
+        typeof bootstrapSecurityState === 'object' &&
+        bootstrapSecurityState !== null &&
+        Array.isArray(bootstrapSecurityState.deferredCorruptBackups)
+      ) {
+        const alreadyQueued = bootstrapSecurityState.deferredCorruptBackups.some(
+          entry =>
+            entry &&
+            entry.key === STORAGE_KEY &&
+            entry.raw === rawData &&
+            entry.reason === issueReason &&
+            entry.dropped === null
         );
-        failure.cause = backupError;
-        failure.userNotified = true;
-        notifyWorkProgramError(failure.message);
-        throw failure;
+
+        if (!alreadyQueued) {
+          bootstrapSecurityState.deferredCorruptBackups.push({
+            key: STORAGE_KEY,
+            raw: rawData,
+            reason: issueReason,
+            dropped: null
+          });
+        }
+        queued = true;
       }
 
-      console.error('Bozuk İş Programı verisi yedeklendi:', backupKey);
+      const failureMessage = queued
+        ? `${problemDescription} Ham veri bellekte korundu ve güvenli yazma aşamasına ertelendi; ` +
+          'ana kayıt değiştirilmedi ve İş Programı yazma işlemlerine kilitlendi.'
+        : `${problemDescription} Ham veri erteleme kuyruğuna alınamadı; ` +
+          'ana kayıt değiştirilmedi ve İş Programı yazma işlemlerine kilitlendi.';
 
-      const failure = new Error(
-        `${problemDescription} Ham veri "${backupKey}" anahtarına yedeklendi ` +
-        've doğrulandı; ana kayıt değiştirilmedi.'
-      );
+      console.error('Bozuk İş Programı verisi tespit edildi (yedekleme ertelendi):', STORAGE_KEY, cause);
+
+      const failure = new Error(failureMessage);
       failure.cause = cause;
       failure.userNotified = true;
       notifyWorkProgramError(failure.message);
@@ -16606,54 +16636,85 @@ function normalizeRecord(record) {
     return;
   }
 
+
   let parsed;
+
+  const queueRebarDeferredBackup = (rawValue, reason, dropped) => {
+    if (
+      typeof bootstrapSecurityState !== 'object' ||
+      bootstrapSecurityState === null ||
+      !Array.isArray(bootstrapSecurityState.deferredCorruptBackups)
+    ) {
+      return false;
+    }
+
+    const alreadyQueued = bootstrapSecurityState.deferredCorruptBackups.some(
+      entry =>
+        entry &&
+        entry.key === STORAGE_KEY &&
+        entry.raw === rawValue &&
+        entry.reason === reason &&
+        entry.dropped === dropped
+    );
+
+    if (!alreadyQueued) {
+      bootstrapSecurityState.deferredCorruptBackups.push({
+        key: STORAGE_KEY,
+        raw: rawValue,
+        reason: reason,
+        dropped: dropped
+      });
+    }
+
+    return true;
+  };
 
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
-    const backupKey = createCorruptBackup(raw);
+    const queued = queueRebarDeferredBackup(raw, 'INVALID_JSON', null);
     storageReadBlocked = true;
-    storageError = backupKey
-      ? 'Kayıt verisi bozuk; kayıt ekleme ve düzenleme kilitlendi.'
-      : 'Kayıt verisi bozuk ve yedek oluşturulamadı; kayıt ekleme ve düzenleme kilitlendi.';
+    storageError = queued
+      ? 'Kayıt verisi bozuk; ham veri bellekte korundu, kayıt ekleme ve düzenleme kilitlendi.'
+      : 'Kayıt verisi bozuk ve erteleme kuyruğuna alınamadı; kayıt ekleme ve düzenleme kilitlendi.';
     console.error('Demir Hesabı JSON verisi çözümlenemedi:', error);
     return;
   }
 
   if (!Array.isArray(parsed)) {
-    const backupKey = createCorruptBackup(raw);
+    const queued = queueRebarDeferredBackup(raw, 'INVALID_SCHEMA_NOT_ARRAY', null);
     storageReadBlocked = true;
-    storageError = backupKey
-      ? 'Kayıt verisi geçersiz; kayıt ekleme ve düzenleme kilitlendi.'
-      : 'Kayıt verisi geçersiz ve yedek oluşturulamadı; kayıt ekleme ve düzenleme kilitlendi.';
+    storageError = queued
+      ? 'Kayıt verisi geçersiz; ham veri bellekte korundu, kayıt ekleme ve düzenleme kilitlendi.'
+      : 'Kayıt verisi geçersiz ve erteleme kuyruğuna alınamadı; kayıt ekleme ve düzenleme kilitlendi.';
     return;
   }
 
   const validRecords = parsed
-  .filter(isValidRecord)
-  .map(normalizeRecord);
+    .filter(isValidRecord)
+    .map(normalizeRecord);
+
   const droppedCount = parsed.length - validRecords.length;
 
   if (droppedCount > 0) {
-    const backupKey = createCorruptBackup(raw);
-
-    if (!backupKey) {
-      storageReadBlocked = true;
-      storageError =
-        'Geçersiz kayıtlar yedeklenemedi; kayıt ekleme ve düzenleme kilitlendi.';
-      return;
-    }
+    const queued = queueRebarDeferredBackup(
+      raw,
+      'PARTIAL_INVALID_RECORDS',
+      droppedCount
+    );
 
     calculations = validRecords;
-    storageReadBlocked = false;
-    storageError =
-      `${droppedCount} geçersiz kayıt yedeklendi ve ayıklandı.`;
+    storageReadBlocked = true;
+    storageError = queued
+      ? `${droppedCount} geçersiz kayıt tespit edildi; ham veri bellekte korundu ve yazma kilitlendi.`
+      : `${droppedCount} geçersiz kayıt tespit edildi ancak erteleme kuyruğuna alınamadı; yazma kilitlendi.`;
     return;
   }
 
   calculations = validRecords;
   storageReadBlocked = false;
   storageError = null;
+
 }
 
   function parseTurkishNumber(rawValue, label) {
