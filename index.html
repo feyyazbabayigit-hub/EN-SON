@@ -9261,7 +9261,15 @@ runModuleRefresh('Beton Hesabı', () => {
       throw new Error('Demir Hesabı kayıtları yüklenemedi.');
     }
   });
+runModuleRefresh('Tuğla & Gazbeton', () => {
+  if (typeof window.reloadMasonryCalculations !== 'function') {
+    throw new Error('Tuğla & Gazbeton yükleme fonksiyonu bulunamadı.');
+  }
 
+  if (window.reloadMasonryCalculations() !== true) {
+    throw new Error('Tuğla & Gazbeton kayıtları yüklenemedi.');
+  }
+});
   if (moduleErrors.length > 0) {
     const error = new Error(
       'Bazı modüller yedekten yüklenemedi: ' +
@@ -18533,7 +18541,17 @@ window.commitMasonryCalculatorReset = commitMasonryCalculatorReset;
 window.isMasonryCalculatorLocked = function () {
   return storageReadBlocked || isLocked();
 };
+window.reloadMasonryCalculations = function () {
+  const loaded = loadCalculations();
 
+  clearEditState();
+  resetForm();
+  renderMasonryCalculator();
+
+  return loaded === true &&
+    storageReadBlocked !== true &&
+    !isLocked();
+};
   updateProductOptions();
   loadCalculations();
   resetForm();
