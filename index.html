@@ -9225,6 +9225,10 @@ function isValidModuleBackupValue(key, rawValue) {
     return false;
   }
 
+if (key === 'insaTakip_planningMaterials' && rawValue === '') {
+  return true;
+}
+
    if (
   key === 'insaTakip_planningMaterials' ||
   key === 'insaTakip_agendaEntries'
@@ -9253,18 +9257,29 @@ if (key === 'insaTakip_cementCalculations') {
   }
 }
 if (key === 'insaTakip_concreteCalculations') {
-  return typeof window.validateConcreteBackupRecords === 'function' &&
-    window.validateConcreteBackupRecords(parsedValue) === true;
+  try {
+    return typeof window.validateConcreteBackupRecords === 'function' &&
+      window.validateConcreteBackupRecords(parsedValue) === true;
+  } catch (concreteErr) {
+    return false;
+  }
 }
 
 if (key === 'insaTakip_rebarCalculations') {
-  return typeof window.validateRebarBackupRecords === 'function' &&
-    window.validateRebarBackupRecords(parsedValue) === true;
-}
-  if (key === 'insaTakip_constructionProgress') {
-    return parsedValue !== null &&
-      typeof parsedValue === 'object';
+  try {
+    return typeof window.validateRebarBackupRecords === 'function' &&
+      window.validateRebarBackupRecords(parsedValue) === true;
+  } catch (rebarErr) {
+    return false;
   }
+}
+
+
+ if (key === 'insaTakip_constructionProgress') {
+  return typeof window.validateConstructionProgressBackup === 'function' &&
+    window.validateConstructionProgressBackup(parsedValue) === true;
+}
+
 
   if (key === 'insaTakip_workProgramTasks') {
   try {
@@ -9358,12 +9373,12 @@ function reloadModuleDataFromStorage() {
   );
 
 runModuleRefresh('İnşaat ilerleme modülü', () => {
-  if (typeof window.initConstructionProgress !== 'function') {
-    throw new Error('İnşaat ilerleme yükleme fonksiyonu bulunamadı.');
+  if (typeof window.reloadConstructionProgressStrict !== 'function') {
+    throw new Error('İnşaat ilerleme güvenli yükleme fonksiyonu bulunamadı.');
   }
 
-  if (window.initConstructionProgress() !== true) {
-    throw new Error('İnşaat ilerleme kayıtları yüklenemedi.');
+  if (window.reloadConstructionProgressStrict() !== true) {
+    throw new Error('İnşaat ilerleme kayıtları güvenli yüklenemedi.');
   }
 });
 
@@ -9940,6 +9955,27 @@ window.handleSystemImport = handleSystemImport;
 
 const FINANCIAL_LOCK_STORAGE_KEY = 'insaTakip_financialDataLocked';
 const SYSTEM_RESET_JOURNAL_KEY = 'insaTakip_systemResetInProgress';
+const SYSTEM_RESET_BACKUP_KEY = 'insaTakipResetBackup';
+const SYSTEM_RESET_BACKUP_FORMAT = 'insaTakip-reset-backup';
+const SYSTEM_RESET_BACKUP_VERSION = 1;
+const SYSTEM_RESET_BACKUP_MAX_BYTES = 4 * 1024 * 1024;
+const SYSTEM_RESET_BACKUP_KEYS = Object.freeze([
+  'materials',
+  'purchases',
+  'budget',
+  'categories',
+  'cariList',
+  'theme',
+  'planningMaterials',
+  'planningMainBudget',
+  'concreteCalculations',
+  'rebarCalculations',
+  'masonryCalculations',
+  'cementCalculations',
+  'constructionProgress',
+  'agendaEntries',
+  'workProgramTasks'
+]);
 
 // Tek noktadan kalıcı finansal kilit. true: en az bir depoya yazıldı.
 function engageFinancialLock(reason) {
@@ -13817,7 +13853,14 @@ function normalizeConstructionStages(rawData) {
   }));
 }
 
-
+window.validateConstructionProgressBackup = function(parsedValue) {
+  try {
+    normalizeConstructionStages(parsedValue);
+    return true;
+  } catch (err) {
+    return false;
+  }
+};
      
 function loadConstructionProgressState() {
   const rawJson = localStorage.getItem(CONSTRUCTION_PROGRESS_STORAGE_KEY);
