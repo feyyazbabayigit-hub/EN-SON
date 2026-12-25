@@ -9218,15 +9218,15 @@ function isValidModuleBackupValue(key, rawValue) {
       budgetValue >= 0;
   }
 
-  let parsedValue;
-  try {
-    parsedValue = JSON.parse(rawValue);
-  } catch (parseErr) {
-    return false;
-  }
-
-if (key === 'insaTakip_planningMaterials' && rawValue === '') {
+  if (key === 'insaTakip_planningMaterials' && rawValue === '') {
   return true;
+}
+
+let parsedValue;
+try {
+  parsedValue = JSON.parse(rawValue);
+} catch (parseErr) {
+  return false;
 }
 
    if (
@@ -9959,23 +9959,195 @@ const SYSTEM_RESET_BACKUP_KEY = 'insaTakipResetBackup';
 const SYSTEM_RESET_BACKUP_FORMAT = 'insaTakip-reset-backup';
 const SYSTEM_RESET_BACKUP_VERSION = 1;
 const SYSTEM_RESET_BACKUP_MAX_BYTES = 4 * 1024 * 1024;
+const SYSTEM_RESET_BACKUP_STALE_MS = 10 * 60 * 1000;
 const SYSTEM_RESET_BACKUP_KEYS = Object.freeze([
-  'materials',
-  'purchases',
-  'budget',
-  'categories',
-  'cariList',
-  'theme',
-  'planningMaterials',
-  'planningMainBudget',
-  'concreteCalculations',
-  'rebarCalculations',
-  'masonryCalculations',
-  'cementCalculations',
-  'constructionProgress',
-  'agendaEntries',
-  'workProgramTasks'
+  'insaTakip_materials',
+  'insaTakip_purchases',
+  'insaTakip_budget',
+  'insaTakip_categories',
+  'insaTakip_cariList',
+  'insaTakip_theme',
+  'insaTakip_planningMaterials',
+  'insaTakip_planningMainBudget',
+  'insaTakip_concreteCalculations',
+  'insaTakip_rebarCalculations',
+  'insaTakip_masonryCalculations',
+  'insaTakip_cementCalculations',
+  'insaTakip_constructionProgress',
+  'insaTakip_agendaEntries',
+  'insaTakip_workProgramTasks'
 ]);
+
+function createSystemResetBackup() {
+  try {
+    const backupData = {};
+
+    SYSTEM_RESET_BACKUP_KEYS.forEach(key => {
+      const value = localStorage.getItem(key);
+
+      backupData[key] = {
+        exists: value !== null,
+        value: value
+      };
+    });
+
+    const backup = {
+      format: SYSTEM_RESET_BACKUP_FORMAT,
+      version: SYSTEM_RESET_BACKUP_VERSION,
+      createdAt: Date.now(),
+      keys: [...SYSTEM_RESET_BACKUP_KEYS],
+      data: backupData
+    };
+
+    const serialized = JSON.stringify(backup);
+    if (validateSystemResetBackup(backup) !== true) {
+  throw new Error('BACKUP_VALIDATION_FAILED');
+}
+    const byteLength = new TextEncoder().encode(serialized).length;
+
+    if (byteLength > SYSTEM_RESET_BACKUP_MAX_BYTES) {
+      throw new Error('BACKUP_SIZE_LIMIT_EXCEEDED');
+    }
+
+    localStorage.setItem(SYSTEM_RESET_BACKUP_KEY, serialized);
+
+const storedBackupRaw = localStorage.getItem(SYSTEM_RESET_BACKUP_KEY);
+
+if (storedBackupRaw !== serialized) {
+  throw new Error('BACKUP_READBACK_FAILED');
+}
+
+let storedBackup;
+
+try {
+  storedBackup = JSON.parse(storedBackupRaw);
+} catch (parseError) {
+  throw new Error('BACKUP_READBACK_JSON_INVALID');
+}
+
+if (validateSystemResetBackup(storedBackup) !== true) {
+  throw new Error('BACKUP_READBACK_VALIDATION_FAILED');
+}
+
+    return {
+      ok: true,
+      backup: backup
+    };
+
+  } catch (error) {
+    console.error('Kalıcı sıfırlama yedeği oluşturulamadı:', error);
+
+    return {
+      ok: false,
+      error: error.message
+    };
+  }
+}
+
+function validateSystemResetBackup(backup) {
+  try {
+    if (
+      !backup ||
+      typeof backup !== 'object' ||
+      backup.format !== SYSTEM_RESET_BACKUP_FORMAT ||
+      backup.version !== SYSTEM_RESET_BACKUP_VERSION ||
+      !Number.isFinite(backup.createdAt) ||
+       backup.createdAt > Date.now() ||
+       Date.now() - backup.createdAt > SYSTEM_RESET_BACKUP_STALE_MS ||
+      !Array.isArray(backup.keys) ||
+      !backup.data ||
+      typeof backup.data !== 'object' ||
+      Array.isArray(backup.data)
+    ) {
+      return false;
+    }
+
+    if (
+      backup.keys.length !== SYSTEM_RESET_BACKUP_KEYS.length ||
+      !SYSTEM_RESET_BACKUP_KEYS.every(
+        (key, index) => backup.keys[index] === key
+      )
+    ) {
+      return false;
+    }
+
+    const backupSize = new TextEncoder().encode(
+      JSON.stringify(backup)
+    ).length;
+
+    if (backupSize > SYSTEM_RESET_BACKUP_MAX_BYTES) {
+      return false;
+    }
+
+    const dataKeys = Object.keys(backup.data);
+
+    if (
+      dataKeys.length !== SYSTEM_RESET_BACKUP_KEYS.length ||
+      !SYSTEM_RESET_BACKUP_KEYS.every(
+        key => Object.prototype.hasOwnProperty.call(backup.data, key)
+      )
+    ) {
+      return false;
+    }
+
+    // Ana veri kayıtlarının JSON biçiminde olması gerekir.
+    const coreJsonKeys = [
+      'insaTakip_materials',
+      'insaTakip_purchases',
+      'insaTakip_budget',
+      'insaTakip_categories',
+      'insaTakip_cariList'
+    ];
+
+    for (const key of SYSTEM_RESET_BACKUP_KEYS) {
+      const entry = backup.data[key];
+
+      if (
+        !entry ||
+        typeof entry !== 'object' ||
+        Array.isArray(entry) ||
+        typeof entry.exists !== 'boolean'
+      ) {
+        return false;
+      }
+
+      if (entry.exists === true && typeof entry.value !== 'string') {
+        return false;
+      }
+
+      if (
+        entry.exists === true &&
+        coreJsonKeys.includes(key)
+      ) {
+        try {
+          JSON.parse(entry.value);
+        } catch (parseError) {
+          return false;
+        }
+      }
+
+      // Diğer modüllerin kendi doğrulama kuralları.
+      if (
+        entry.exists === true &&
+        !coreJsonKeys.includes(key) &&
+        key !== 'insaTakip_theme' &&
+        isValidModuleBackupValue(key, entry.value) !== true
+      ) {
+        return false;
+      }
+
+      if (entry.exists === false && entry.value !== null) {
+        return false;
+      }
+    }
+
+    return true;
+
+  } catch (error) {
+    console.error('Sıfırlama yedeği doğrulanamadı:', error);
+    return false;
+  }
+}
 
 // Tek noktadan kalıcı finansal kilit. true: en az bir depoya yazıldı.
 function engageFinancialLock(reason) {
@@ -10018,15 +10190,77 @@ function lockAndNotify(reason, message) {
   return persisted;
 }
 
-// İşlem günlüğü: yarım kalan sıfırlama bir sonraki açılışta kilit üretir.
-function beginSystemResetJournal() {
-  const journalTimestamp = String(Date.now());
-
+// İşlem günlüğü: sıfırlamanın aşamasını ve yedek referansını saklar.
+function beginSystemResetJournal(backup) {
   try {
-    localStorage.setItem(SYSTEM_RESET_JOURNAL_KEY, journalTimestamp);
-    return localStorage.getItem(SYSTEM_RESET_JOURNAL_KEY) === journalTimestamp;
+    if (
+      !backup ||
+      validateSystemResetBackup(backup) !== true
+    ) {
+      return false;
+    }
+
+    const journal = {
+      format: 'insaTakip-reset-journal',
+      version: 1,
+      startedAt: Date.now(),
+      phase: 'started',
+      backupKey: SYSTEM_RESET_BACKUP_KEY,
+      backupCreatedAt: backup.createdAt
+    };
+
+    const serialized = JSON.stringify(journal);
+
+    localStorage.setItem(SYSTEM_RESET_JOURNAL_KEY, serialized);
+
+    return localStorage.getItem(SYSTEM_RESET_JOURNAL_KEY) === serialized;
+
   } catch (error) {
     console.error('Sıfırlama işlem kaydı yazılamadı:', error);
+    return false;
+  }
+}
+
+function updateSystemResetJournalPhase(phase) {
+  const allowedPhases = [
+    'started',
+    'resetting',
+    'verifying',
+    'completed'
+  ];
+
+  try {
+    if (!allowedPhases.includes(phase)) {
+      return false;
+    }
+
+    const raw = localStorage.getItem(SYSTEM_RESET_JOURNAL_KEY);
+
+    if (!raw) {
+      return false;
+    }
+
+    const journal = JSON.parse(raw);
+
+    if (
+      !journal ||
+      journal.format !== 'insaTakip-reset-journal' ||
+      journal.version !== 1 ||
+      journal.backupKey !== SYSTEM_RESET_BACKUP_KEY
+    ) {
+      return false;
+    }
+
+    journal.phase = phase;
+    journal.updatedAt = Date.now();
+
+    const serialized = JSON.stringify(journal);
+    localStorage.setItem(SYSTEM_RESET_JOURNAL_KEY, serialized);
+
+    return localStorage.getItem(SYSTEM_RESET_JOURNAL_KEY) === serialized;
+
+  } catch (error) {
+    console.error('Sıfırlama aşaması güncellenemedi:', error);
     return false;
   }
 }
@@ -10335,23 +10569,7 @@ function resetSystemData() {
   };
 
   // 3) İşlem öncesi bellek + localStorage yedeği
-  const resetKeys = [
-    'insaTakip_materials',
-    'insaTakip_purchases',
-    'insaTakip_budget',
-    'insaTakip_categories',
-    'insaTakip_cariList',
-    'insaTakip_theme',
-    'insaTakip_planningMaterials',
-    'insaTakip_planningMainBudget',
-    'insaTakip_concreteCalculations',
-    'insaTakip_rebarCalculations',
-    'insaTakip_masonryCalculations',
-    'insaTakip_cementCalculations',
-    'insaTakip_constructionProgress',
-    'insaTakip_agendaEntries',
-    'insaTakip_workProgramTasks'
-  ];
+  const resetKeys = [...SYSTEM_RESET_BACKUP_KEYS];
   let memoryBackup = null;
   const storageBackup = {};
 
@@ -10397,12 +10615,33 @@ if (!resetPreflight || resetPreflight.ok !== true) {
   );
   return;
 }
+
+// Sıfırlama öncesi kalıcı ve doğrulanmış yedek oluştur.
+const durableBackupResult = createSystemResetBackup();
+
+if (!durableBackupResult || durableBackupResult.ok !== true) {
+  showToast(
+    'Kritik Hata: Kalıcı güvenlik yedeği oluşturulamadı. Sıfırlama iptal edildi; veriler değiştirilmedi.',
+    'error'
+  );
+  return;
+}
+
     // Reset journal: yıkıcı işlemler başlamadan önce kalıcı kaydı doğrula.
-  if (beginSystemResetJournal() !== true) {
+  if (beginSystemResetJournal(durableBackupResult.backup) !== true) {
     showToast(
       'Kritik Hata: Sıfırlama işlem günlüğü oluşturulamadı veya doğrulanamadı. İşlem iptal edildi; veriler değiştirilmedi.',
       'error'
     );
+    return;
+  }
+
+  if (updateSystemResetJournalPhase('resetting') !== true) {
+    showToast(
+      'Kritik Hata: Sıfırlama aşaması kaydedilemedi. İşlem iptal edildi.',
+      'error'
+    );
+    endSystemResetJournal();
     return;
   }
 
