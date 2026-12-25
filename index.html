@@ -3943,7 +3943,34 @@ function unlockFinancialDataLock() {
       notifyUser('Finansal güvenlik kilidi zaten açık durumda.', 'info');
       return false;
     }
+    let systemResetJournalValue = null;
+    try {
+      if (
+        typeof localStorage === 'undefined' ||
+        localStorage === null ||
+        typeof localStorage.getItem !== 'function'
+      ) {
+        throw new Error('localStorage okuma için kullanılamıyor.');
+      }
+      systemResetJournalValue = localStorage.getItem('insaTakip_systemResetInProgress');
+    } catch (resetCheckErr) {
+      financialDataLocked = true;
+      console.error('Reset günlüğü salt okunur kontrol hatası:', resetCheckErr);
+      notifyUser(
+        'Finansal güvenlik kilidi açılamadı: Reset güvenliği kontrolü yapılamadı.',
+        'error'
+      );
+      return false;
+    }
 
+    if (systemResetJournalValue !== null) {
+      financialDataLocked = true;
+      notifyUser(
+        'Finansal güvenlik kilidi açılamadı: Bekleyen bir sistem sıfırlama işlemi tespit edildi.',
+        'error'
+      );
+      return false;
+    }
     if (typeof validateFinancialDataIntegrityReadOnly !== 'function') {
       restoreLockTrueEverywhere();
       notifyUser('Finansal güvenlik kilidi açılamadı: Salt okunur bütünlük doğrulama fonksiyonu bulunamadı.', 'error');
@@ -9850,9 +9877,11 @@ function lockAndNotify(reason, message) {
 
 // İşlem günlüğü: yarım kalan sıfırlama bir sonraki açılışta kilit üretir.
 function beginSystemResetJournal() {
+  const journalTimestamp = String(Date.now());
+
   try {
-    localStorage.setItem(SYSTEM_RESET_JOURNAL_KEY, String(Date.now()));
-    return localStorage.getItem(SYSTEM_RESET_JOURNAL_KEY) !== null;
+    localStorage.setItem(SYSTEM_RESET_JOURNAL_KEY, journalTimestamp);
+    return localStorage.getItem(SYSTEM_RESET_JOURNAL_KEY) === journalTimestamp;
   } catch (error) {
     console.error('Sıfırlama işlem kaydı yazılamadı:', error);
     return false;
@@ -10205,6 +10234,15 @@ function resetSystemData() {
     showToast('Kritik Hata: Yedek geçersiz formatta, sıfırlama iptal edildi. Veriler değiştirilmedi.', 'error');
     return;
   }
+  
+    // Reset journal: yıkıcı işlemler başlamadan önce kalıcı kaydı doğrula.
+  if (beginSystemResetJournal() !== true) {
+    showToast(
+      'Kritik Hata: Sıfırlama işlem günlüğü oluşturulamadı veya doğrulanamadı. İşlem iptal edildi; veriler değiştirilmedi.',
+      'error'
+    );
+    return;
+  }
 
   // 4) Sıfırlama (try/catch)
   try {
@@ -10449,47 +10487,40 @@ window.renderRebarCalculator();
       console.error('Rollback sonrası arayüz çizim hatası:', renderErr);
     }
 
-    if (uiRefreshOk) {
-      showToast(
-        'Sıfırlama başarısız oldu, veriler eski haline döndürüldü.',
-        'error'
-      );
-    } else {
-      showToast(
-        'Veriler geri yüklendi ancak arayüz yenilenemedi. Sayfayı yenileyin.',
-        'error'
-      );
-    }
+   if (endSystemResetJournal() !== true) {
+  engageFinancialLock('Rollback başarılı ancak reset journal kapatılamadı.');
+
+  showToast(
+    'KRİTİK HATA: Veriler geri yüklendi ancak işlem günlüğü kapatılamadı. Güvenlik kilidi etkinleştirildi.',
+    'error'
+  );
+
+} else if (uiRefreshOk) {
+  showToast(
+    'Sıfırlama başarısız oldu, veriler eski haline döndürüldü.',
+    'error'
+  );
+
+} else {
+  showToast(
+    'Veriler geri yüklendi ancak arayüz yenilenemedi. Sayfayı yenileyin.',
+    'error'
+  );
+}
 
   } else {
-    financialDataLocked = true;
-
-    let lockPersisted = false;
-
-    try {
-      localStorage.setItem('insaTakip_financialDataLocked', 'true');
-      lockPersisted = true;
-
-    } catch (lockErr) {
-      console.error('localStorage kilit yazımı başarısız:', lockErr);
-
-      try {
-        sessionStorage.setItem('insaTakip_financialDataLocked', 'true');
-        lockPersisted = true;
-
-      } catch (ssErr) {
-        console.error('sessionStorage kilit yazımı başarısız:', ssErr);
-      }
-    }
+    const lockPersisted = engageFinancialLock(
+      'Sıfırlama başarısız oldu veya rollback doğrulanamadı.'
+    );
 
     showToast(
-      'TEHLİKE: Sıfırlama başarısız oldu veya geri alma doğrulanamadı! Finansal kilit etkinleştirildi. Lütfen manuel yedeğinizi yükleyin.',
+      'TEHLİKE: Sıfırlama başarısız oldu veya geri alma doğrulanamadı! Finansal güvenlik kilidi etkinleştirildi. Lütfen manuel yedeğinizi kontrol edin.',
       'error'
     );
 
-    if (!lockPersisted) {
+    if (lockPersisted !== true) {
       showToast(
-        'KRİTİK HATA: Güvenlik kilidi kalıcı olarak yazılamadı! Sayfayı yenilemeden önce yedeğinizi yükleyin.',
+        'KRİTİK HATA: Güvenlik kilidi kalıcı olarak doğrulanamadı! Sayfayı yenilemeyin.',
         'error'
       );
     }
@@ -10526,20 +10557,41 @@ window.renderRebarCalculator();
   showToast('Uyarı: Veriler sıfırlandı ancak arayüz çizilirken hata oluştu. Sayfayı yenileyin.', 'error');
   return;
 }
-if (typeof window.commitCementCalculatorReset === 'function') {
-  window.commitCementCalculatorReset();
-}
-if (typeof window.commitConcreteCalculatorReset === 'function') {
-  window.commitConcreteCalculatorReset();
+// Modül reset commit işlemleri
+let cementCommitOk = false;
+let concreteCommitOk = false;
+let rebarCommitOk = false;
+
+try {
+  cementCommitOk =
+    typeof window.commitCementCalculatorReset === 'function' &&
+    window.commitCementCalculatorReset() === true;
+
+  concreteCommitOk =
+    typeof window.commitConcreteCalculatorReset === 'function' &&
+    window.commitConcreteCalculatorReset() === true;
+
+  rebarCommitOk =
+    typeof window.commitRebarCalculatorReset === 'function' &&
+    window.commitRebarCalculatorReset() === true;
+
+} catch (commitErr) {
+  console.error('Modül reset commit hatası:', commitErr);
 }
 
-if (
-  typeof window.commitRebarCalculatorReset !== 'function' ||
-  window.commitRebarCalculatorReset() !== true
-) {
-  financialDataLocked = true;
+if (!cementCommitOk || !concreteCommitOk || !rebarCommitOk) {
+  engageFinancialLock('Sistem sıfırlama modül commit işlemi başarısız.');
   showToast(
-    'Demir Hesabı sıfırlama onayı başarısız. Veri güvenliği kilidi etkin.',
+    'Kritik Hata: Modül sıfırlama onayı başarısız. Güvenlik kilidi etkinleştirildi. İşlem günlüğü korundu.',
+    'error'
+  );
+  return;
+}
+
+if (endSystemResetJournal() !== true) {
+  engageFinancialLock('Sistem sıfırlama işlem günlüğü kapatılamadı.');
+  showToast(
+    'Kritik Hata: Sıfırlama günlüğü kapatılamadı. Güvenlik kilidi etkinleştirildi.',
     'error'
   );
   return;
