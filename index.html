@@ -10719,9 +10719,14 @@ if (
   throw new Error('WORK_PROGRAM_RESET_FAILED');
 }
 
+if (updateSystemResetJournalPhase('verifying') !== true) {
+  throw new Error('RESET_VERIFY_PHASE_FAILED');
+}
+
 if (reloadModuleDataFromStorage() !== true) {
   throw new Error('MODULE_RELOAD_FAILED');
 }
+
  } catch (err) {
   console.error('Sistem sıfırlama hatası:', err);
   const rollbackOk = rollbackSystemReset({
@@ -10874,6 +10879,26 @@ if (
 
   showToast(
     'Kritik Hata: Modül sıfırlama onayı başarısız. Güvenlik kilidi etkinleştirildi. İşlem günlüğü korundu.',
+    'error'
+  );
+
+  if (lockPersisted !== true) {
+    showToast(
+      'KRİTİK HATA: Güvenlik kilidi kalıcı olarak doğrulanamadı!',
+      'error'
+    );
+  }
+
+  return;
+}
+
+if (updateSystemResetJournalPhase('completed') !== true) {
+  const lockPersisted = engageFinancialLock(
+    'Sistem sıfırlama tamamlandı ancak completed aşaması kaydedilemedi.'
+  );
+
+  showToast(
+    'Kritik Hata: Sıfırlama tamamlandı ancak işlem aşaması kaydedilemedi. Güvenlik kilidi etkinleştirildi.',
     'error'
   );
 
