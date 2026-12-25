@@ -3577,25 +3577,47 @@ window.exportSystemData = exportSystemData;
     }
 
 let financialDataLocked = true;
+
 try {
   let lsLocked = false;
+
   try {
-    lsLocked = localStorage.getItem('insaTakip_financialDataLocked') === 'true';
+    lsLocked =
+      localStorage.getItem('insaTakip_financialDataLocked') === 'true';
   } catch (e1) {
     lsLocked = true;
   }
 
   let ssLocked = false;
+
   try {
-    ssLocked = sessionStorage.getItem('insaTakip_financialDataLocked') === 'true';
+    ssLocked =
+      sessionStorage.getItem('insaTakip_financialDataLocked') === 'true';
   } catch (e2) {
     ssLocked = true;
   }
 
-  financialDataLocked = lsLocked || ssLocked;
+  const bootstrapResetPending =
+    typeof bootstrapSecurityState === 'object' &&
+    bootstrapSecurityState !== null
+      ? bootstrapSecurityState.systemResetPending === true
+      : true;
+
+  const bootstrapStorageReadable =
+    typeof bootstrapSecurityState === 'object' &&
+    bootstrapSecurityState !== null &&
+    bootstrapSecurityState.storageReadable === true;
+
+  financialDataLocked =
+    lsLocked ||
+    ssLocked ||
+    bootstrapResetPending ||
+    !bootstrapStorageReadable;
+
 } catch (e) {
   financialDataLocked = true;
 }
+
 
 function validateFinancialDataIntegrityReadOnly() {
   const errors = [];
@@ -19703,76 +19725,99 @@ window.reloadMasonryCalculations = function () {
     }
   }
 
-  function loadCalculations() {
-    if (isLocked()) {
-      storageReadBlocked = true;
-      calculations = [];
+function queueCementDeferredBackup(rawValue, reason) {
+  if (
+    typeof rawValue !== 'string' ||
+    typeof bootstrapSecurityState !== 'object' ||
+    bootstrapSecurityState === null ||
+    !Array.isArray(bootstrapSecurityState.deferredCorruptBackups)
+  ) {
+    return false;
+  }
 
+  const alreadyQueued = bootstrapSecurityState.deferredCorruptBackups.some(
+    entry =>
+      entry &&
+      entry.key === STORAGE_KEY &&
+      entry.raw === rawValue &&
+      entry.reason === reason &&
+      entry.dropped === null
+  );
+
+  if (!alreadyQueued) {
+    bootstrapSecurityState.deferredCorruptBackups.push({
+      key: STORAGE_KEY,
+      raw: rawValue,
+      reason: reason,
+      dropped: null
+    });
+  }
+
+  return true;
+}
+
+
+function loadCalculations() {
+  if (isLocked()) {
+    storageReadBlocked = true;
+    calculations = [];
+
+    updateLockUI();
+
+    return false;
+  }
+
+  let lastReadRaw = null;
+  let failureReason = 'STORAGE_READ_FAILED';
+
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    lastReadRaw = raw;
+
+    if (raw === null) {
+      calculations = [];
+      storageReadBlocked = false;
       updateLockUI();
 
-      return false;
-    }
-
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-
-      if (raw === null) {
-        calculations = [];
-        return true;
-      }
-
-      const parsed = JSON.parse(raw);
-
-      if (!validateRecords(parsed)) {
-        throw new Error(
-          'INVALID_CEMENT_DATA'
-        );
-      }
-
-      calculations = parsed;
-
       return true;
-
-    } catch (error) {
-      console.error(
-        'Çimento Hesabı veri okuma hatası:',
-        error
-      );
-
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-
-        if (raw !== null) {
-          const backupKey =
-            CORRUPT_BACKUP_PREFIX + Date.now();
-
-          localStorage.setItem(
-            backupKey,
-            raw
-          );
-
-          if (
-            localStorage.getItem(backupKey) !== raw
-          ) {
-            throw new Error(
-              'CORRUPT_BACKUP_VERIFY_FAILED'
-            );
-          }
-        }
-      } catch (backupError) {
-        console.error(
-          'Bozuk veri yedekleme hatası:',
-          backupError
-        );
-      }
-
-      persistLock();
-
-      calculations = [];
-
-      return false;
     }
+
+    failureReason = 'INVALID_JSON';
+    const parsed = JSON.parse(raw);
+
+    if (!validateRecords(parsed)) {
+      failureReason = 'INVALID_CEMENT_DATA';
+      throw new Error(
+        'INVALID_CEMENT_DATA'
+      );
+    }
+
+    calculations = parsed;
+    storageReadBlocked = false;
+    updateLockUI();
+
+    return true;
+
+  } catch (error) {
+    console.error(
+      'Çimento Hesabı veri okuma hatası:',
+      error
+    );
+
+    if (lastReadRaw !== null) {
+      queueCementDeferredBackup(lastReadRaw, failureReason);
+    }
+
+    storageReadBlocked = true;
+    calculations = [];
+
+    updateLockUI();
+
+    return false;
   }
+}
+
+  
 
   /* =====================================================
      8) FORM DAVRANIŞI
