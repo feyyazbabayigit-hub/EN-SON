@@ -10234,7 +10234,17 @@ function resetSystemData() {
     showToast('Kritik Hata: Yedek geçersiz formatta, sıfırlama iptal edildi. Veriler değiştirilmedi.', 'error');
     return;
   }
-  
+  // Reset öncesi merkezi güvenlik kontrolü
+const resetPreflight = preflightSystemReset();
+
+if (!resetPreflight || resetPreflight.ok !== true) {
+  showToast(
+    'Sıfırlama iptal edildi: ' +
+    (resetPreflight?.message || 'Güvenlik ön kontrolü başarısız.'),
+    'error'
+  );
+  return;
+}
     // Reset journal: yıkıcı işlemler başlamadan önce kalıcı kaydı doğrula.
   if (beginSystemResetJournal() !== true) {
     showToast(
@@ -10311,9 +10321,10 @@ function resetSystemData() {
 
 workProgramResetAttempted = true;
 
-localStorage.removeItem('insaTakip_workProgramTasks');
-
-if (localStorage.getItem('insaTakip_workProgramTasks') !== null) {
+if (
+  typeof window.resetWorkProgramTasksData !== 'function' ||
+  window.resetWorkProgramTasksData() !== true
+) {
   throw new Error('WORK_PROGRAM_RESET_FAILED');
 }
 
@@ -10413,11 +10424,12 @@ if (concreteResetAttempted) {
 } else {
   concreteRecoveryOk = true;
 }
+
 if (progressAgendaResetAttempted) {
   try {
     progressAgendaRecoveryOk =
-      typeof window.initConstructionProgress === 'function' &&
-      window.initConstructionProgress() === true &&
+      typeof window.reloadConstructionProgressStrict === 'function' &&
+      window.reloadConstructionProgressStrict() === true &&
       typeof window.reloadAgendaEntries === 'function' &&
       window.reloadAgendaEntries() === true;
   } catch (progressAgendaErr) {
@@ -10429,12 +10441,9 @@ if (progressAgendaResetAttempted) {
 
 if (workProgramResetAttempted) {
   try {
-    const restoredTasks =
-      typeof window.reloadWorkProgramTasks === 'function'
-        ? window.reloadWorkProgramTasks()
-        : null;
-
-    workProgramRecoveryOk = Array.isArray(restoredTasks);
+    workProgramRecoveryOk =
+      typeof window.recoverWorkProgramTasksData === 'function' &&
+      window.recoverWorkProgramTasksData() === true;
   } catch (workProgramErr) {
     console.error('İş Programı geri alma hatası:', workProgramErr);
   }
@@ -10480,6 +10489,11 @@ if (typeof window.renderRebarCalculator !== 'function') {
 
 window.renderRebarCalculator();
 
+if (typeof window.renderConcreteCalculator !== 'function') {
+  throw new Error('CONCRETE_RENDER_UNAVAILABLE');
+}
+
+window.renderConcreteCalculator();
 
       uiRefreshOk = true;
 
@@ -10488,12 +10502,21 @@ window.renderRebarCalculator();
     }
 
    if (endSystemResetJournal() !== true) {
-  engageFinancialLock('Rollback başarılı ancak reset journal kapatılamadı.');
+  const lockPersisted = engageFinancialLock(
+    'Rollback başarılı ancak reset journal kapatılamadı.'
+  );
 
   showToast(
     'KRİTİK HATA: Veriler geri yüklendi ancak işlem günlüğü kapatılamadı. Güvenlik kilidi etkinleştirildi.',
     'error'
   );
+
+  if (lockPersisted !== true) {
+    showToast(
+      'KRİTİK HATA: Güvenlik kilidi kalıcı olarak doğrulanamadı!',
+      'error'
+    );
+  }
 
 } else if (uiRefreshOk) {
   showToast(
@@ -10552,15 +10575,39 @@ if (typeof window.renderRebarCalculator !== 'function') {
 
 window.renderRebarCalculator();
 
+if (typeof window.renderConcreteCalculator !== 'function') {
+  throw new Error('CONCRETE_RENDER_UNAVAILABLE');
+}
+
+window.renderConcreteCalculator();
+
 } catch (renderErr) {
   console.error('Sıfırlama sonrası arayüz çizim hatası:', renderErr);
-  showToast('Uyarı: Veriler sıfırlandı ancak arayüz çizilirken hata oluştu. Sayfayı yenileyin.', 'error');
+
+  const lockPersisted = engageFinancialLock(
+    'Sıfırlama sonrası arayüz çizimi başarısız.'
+  );
+
+  showToast(
+    'KRİTİK HATA: Veriler sıfırlandı ancak arayüz yenilenemedi. Güvenlik kilidi etkinleştirildi. İşlem günlüğü açık bırakıldı.',
+    'error'
+  );
+
+  if (lockPersisted !== true) {
+    showToast(
+      'KRİTİK HATA: Güvenlik kilidi kalıcı olarak doğrulanamadı!',
+      'error'
+    );
+  }
+
   return;
 }
 // Modül reset commit işlemleri
 let cementCommitOk = false;
 let concreteCommitOk = false;
 let rebarCommitOk = false;
+let masonryCommitOk = false;
+let workProgramCommitOk = false;
 
 try {
   cementCommitOk =
@@ -10575,25 +10622,61 @@ try {
     typeof window.commitRebarCalculatorReset === 'function' &&
     window.commitRebarCalculatorReset() === true;
 
+  masonryCommitOk =
+    typeof window.commitMasonryCalculatorReset === 'function' &&
+    window.commitMasonryCalculatorReset() === true;
+
+  workProgramCommitOk =
+    typeof window.commitWorkProgramReset === 'function' &&
+    window.commitWorkProgramReset() === true;
+
 } catch (commitErr) {
   console.error('Modül reset commit hatası:', commitErr);
 }
 
-if (!cementCommitOk || !concreteCommitOk || !rebarCommitOk) {
-  engageFinancialLock('Sistem sıfırlama modül commit işlemi başarısız.');
+if (
+  !cementCommitOk ||
+  !concreteCommitOk ||
+  !rebarCommitOk ||
+  !masonryCommitOk ||
+  !workProgramCommitOk
+) {
+  const lockPersisted = engageFinancialLock(
+    'Sistem sıfırlama modül commit işlemi başarısız.'
+  );
+
   showToast(
     'Kritik Hata: Modül sıfırlama onayı başarısız. Güvenlik kilidi etkinleştirildi. İşlem günlüğü korundu.',
     'error'
   );
+
+  if (lockPersisted !== true) {
+    showToast(
+      'KRİTİK HATA: Güvenlik kilidi kalıcı olarak doğrulanamadı!',
+      'error'
+    );
+  }
+
   return;
 }
 
 if (endSystemResetJournal() !== true) {
-  engageFinancialLock('Sistem sıfırlama işlem günlüğü kapatılamadı.');
+  const lockPersisted = engageFinancialLock(
+    'Sistem sıfırlama işlem günlüğü kapatılamadı.'
+  );
+
   showToast(
     'Kritik Hata: Sıfırlama günlüğü kapatılamadı. Güvenlik kilidi etkinleştirildi.',
     'error'
   );
+
+  if (lockPersisted !== true) {
+    showToast(
+      'KRİTİK HATA: Güvenlik kilidi kalıcı olarak doğrulanamadı!',
+      'error'
+    );
+  }
+
   return;
 }
 
@@ -16258,6 +16341,10 @@ window.recoverConcreteCalculatorData = function () {
 };
 
 window.commitConcreteCalculatorReset = function () {
+  if (storageError) {
+    return false;
+  }
+
   if (!concreteResetSnapshot) {
     return true;
   }
@@ -20735,10 +20822,13 @@ function loadCalculations() {
   // Sıfırlama öncesi tutulan geçici geri alma
   // görüntüsünü temizler.
   function commitCementCalculatorReset() {
-    resetSnapshot = null;
-    return true;
+  if (storageReadBlocked || isLocked()) {
+    return false;
   }
 
+  resetSnapshot = null;
+  return true;
+}
   window.renderCementCalculator =
     renderCementCalculator;
 
