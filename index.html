@@ -9120,7 +9120,12 @@ const exists = appData.categoriesData[catName].some(
     // Mevcut tüm insaTakip_ anahtarlarını (planlama anahtarları dahil) koru
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (typeof key === 'string' && key.startsWith('insaTakip_')) {
+    if (
+  typeof key === 'string' &&
+  key.startsWith('insaTakip_') &&
+  key !== 'insaTakip_financialDataLocked' &&
+  key !== 'insaTakip_systemResetInProgress'
+) {
         const existingValue = localStorage.getItem(key);
         if (existingValue === null || typeof existingValue !== 'string') {
           throw new Error(`Yerel depolama verisi okunamadı veya geçersiz: ${key}`);
@@ -9436,7 +9441,28 @@ runModuleRefresh('Tuğla & Gazbeton', () => {
 function handleSystemImport(event) {
   const file = event.target.files[0];
   if (!file) return;
+  
+  let importBlocked = false;
 
+  try {
+    importBlocked =
+      (typeof financialDataLocked !== 'undefined' && financialDataLocked === true) ||
+      localStorage.getItem('insaTakip_financialDataLocked') === 'true' ||
+      sessionStorage.getItem('insaTakip_financialDataLocked') === 'true' ||
+      localStorage.getItem(SYSTEM_RESET_JOURNAL_KEY) !== null;
+  } catch (securityCheckError) {
+    importBlocked = true;
+    console.error('Import güvenlik kontrolü başarısız:', securityCheckError);
+  }
+
+  if (importBlocked) {
+    showToast(
+      'Güvenlik nedeniyle içe aktarma engellendi. Önce mevcut güvenlik kilidi veya yarım kalmış sıfırlama sorunu çözülmelidir.',
+      'error'
+    );
+    event.target.value = '';
+    return;
+  }
   const userBackupConfirmed = confirm(
     "Güvenlik Uyarısı:\n\n" +
     "Geri yükleme işlemine devam etmeden önce, olası veri kayıplarını önlemek için lütfen mevcut sistem verilerinizin yedeğini indirdiğinizden emin olun.\n\n" +
@@ -9547,7 +9573,10 @@ function handleSystemImport(event) {
   };
 
   reader.onload = function(e) {
+    const moduleStorageBackup = {};
+
     try {
+      
       const rawContent = e.target.result;
       const parsedData = JSON.parse(rawContent);
 
@@ -9662,12 +9691,10 @@ const moduleKeysToRestore = MODULE_BACKUP_KEYS.filter(key =>
       budgetTransactions = tempBudget;
       cariList = tempCari;
       activeCariId = null;
-            // Modül verileri: finansal geri yükleme doğrulandıktan sonra, bağımsız yazım
       
       // MODÜL VERİLERİNİ GÜVENLİ GERİ YÜKLEME
       let moduleRestoreSuccessful = true;
       let moduleRollbackSuccessful = true;
-      const moduleStorageBackup = {};
 
       if (moduleKeysToRestore.length > 0) {
         try {
@@ -9719,8 +9746,27 @@ const moduleKeysToRestore = MODULE_BACKUP_KEYS.filter(key =>
           });
 
           if (moduleRollbackSuccessful) {
-            reloadModuleDataFromStorage();
-          }
+  try {
+    reloadModuleDataFromStorage();
+  } catch (reloadRollbackErr) {
+    moduleRollbackSuccessful = false;
+    console.error('Modül rollback sonrası bellek yenileme hatası:', reloadRollbackErr);
+  }
+}
+
+if (!moduleRollbackSuccessful) {
+  const lockPersisted =
+    engageFinancialLock('Modül geri yükleme ve rollback işlemi başarısız oldu.') === true;
+
+  showToast(
+    'KRİTİK HATA: Modül verileri güvenli biçimde geri alınamadı. Finansal kilit etkinleştirildi.',
+    'error'
+  );
+
+  if (!lockPersisted) {
+    showToast('KRİTİK: Güvenlik kilidi kalıcı olarak yazılamadı!', 'error');
+  }
+}
         }
       }
 
@@ -9739,87 +9785,148 @@ const moduleKeysToRestore = MODULE_BACKUP_KEYS.filter(key =>
         console.error('Ekran yenileme hatası:', renderErr);
         showToast('Dikkat: Veriler yüklendi ancak arayüz yenilenirken hata oluştu. Lütfen sayfayı yenileyin.', 'error');
       }
+      } catch (err) {
+        console.error('Geri yükleme kritik hata:', err);
 
+        let isRollbackSuccessful = false;
 
-    } catch (err) {
-      console.error('Geri yükleme kritik hata:', err);
-
-      let isRollbackSuccessful = false;
-      try {
-        if (!memoryBackup) {
-          throw new Error('MEMORY_BACKUP_MISSING');
-        }
-
-        for (const key of requiredKeys) {
-          const backupInfo = localStorageBackup[key];
-          if (backupInfo && backupInfo.exists) {
-            localStorage.setItem(key, backupInfo.value);
-          } else {
-            localStorage.removeItem(key);
-          }
-        }
-
-        let allKeysVerified = true;
-        for (const key of requiredKeys) {
-          const backupInfo = localStorageBackup[key];
-          const currentVal = localStorage.getItem(key);
-          const currentExists = currentVal !== null;
-
-          if (backupInfo.exists !== currentExists || (backupInfo.exists && backupInfo.value !== currentVal)) {
-            allKeysVerified = false;
-            break;
-          }
-        }
-
-        if (allKeysVerified) {
-          appData.theme = memoryBackup.appTheme;
-          appData.categoriesData = memoryBackup.categories;
-          materials = memoryBackup.materials;
-          purchases = memoryBackup.purchases;
-          budgetTransactions = memoryBackup.budget;
-          cariList = memoryBackup.cari;
-          activeCariId = memoryBackup.activeCariId;
-
-          isRollbackSuccessful = true;
-        }
-      } catch (rollbackErr) {
-        console.error('Rollback doğrulama hatası:', rollbackErr);
-        isRollbackSuccessful = false;
-      }
-
-      if (isRollbackSuccessful) {
         try {
-          renderAll();
-        } catch (postRollbackRenderErr) {
-          console.error('Rollback sonrası arayüz çizim hatası:', postRollbackRenderErr);
-          showToast('Uyarı: Sistem eski haline döndürüldü ancak arayüz çizilirken hata oluştu. Sayfayı yenileyin.', 'error');
+          if (!memoryBackup) {
+            throw new Error('MEMORY_BACKUP_MISSING');
+          }
+
+          // 1. Ana verileri geri yükle
+          for (const key of requiredKeys) {
+            const backupInfo = localStorageBackup[key];
+
+            if (!backupInfo) {
+              throw new Error('BACKUP_INFO_MISSING: ' + key);
+            }
+
+            if (backupInfo.exists) {
+              localStorage.setItem(key, backupInfo.value);
+            } else {
+              localStorage.removeItem(key);
+            }
+          }
+
+          // 2. Ana verileri doğrula
+          let allKeysVerified = true;
+
+          for (const key of requiredKeys) {
+            const backupInfo = localStorageBackup[key];
+            const currentVal = localStorage.getItem(key);
+            const currentExists = currentVal !== null;
+
+            if (
+              backupInfo.exists !== currentExists ||
+              (backupInfo.exists && backupInfo.value !== currentVal)
+            ) {
+              allKeysVerified = false;
+              break;
+            }
+          }
+
+          // 3. Modül verilerini geri yükle
+          let allModuleKeysVerified = true;
+
+          for (const key of Object.keys(moduleStorageBackup)) {
+            try {
+              const backupInfo = moduleStorageBackup[key];
+
+              if (backupInfo.exists) {
+                localStorage.setItem(key, backupInfo.value);
+              } else {
+                localStorage.removeItem(key);
+              }
+
+              const currentValue = localStorage.getItem(key);
+
+              if (
+                (backupInfo.exists && currentValue !== backupInfo.value) ||
+                (!backupInfo.exists && currentValue !== null)
+              ) {
+                throw new Error('MODÜL ROLLBACK DOĞRULAMASI BAŞARISIZ: ' + key);
+              }
+
+            } catch (moduleRollbackErr) {
+              allModuleKeysVerified = false;
+              console.error('Ana catch modül rollback hatası:', key, moduleRollbackErr);
+            }
+          }
+
+          // 4. Modül belleğini yenile ve doğrula
+          if (
+            allModuleKeysVerified &&
+            Object.keys(moduleStorageBackup).length > 0
+          ) {
+            try {
+              reloadModuleDataFromStorage();
+            } catch (reloadErr) {
+              allModuleKeysVerified = false;
+              console.error('Modül rollback bellek yenileme hatası:', reloadErr);
+            }
+          }
+
+          // 5. Her iki rollback de başarılıysa belleği geri yükle
+          if (allKeysVerified && allModuleKeysVerified) {
+            appData.theme = memoryBackup.appTheme;
+            appData.categoriesData = memoryBackup.categories;
+            materials = memoryBackup.materials;
+            purchases = memoryBackup.purchases;
+            budgetTransactions = memoryBackup.budget;
+            cariList = memoryBackup.cari;
+            activeCariId = memoryBackup.activeCariId;
+
+            isRollbackSuccessful = true;
+          }
+
+        } catch (rollbackErr) {
+          console.error('Rollback doğrulama hatası:', rollbackErr);
+          isRollbackSuccessful = false;
         }
 
-        if (err.message === 'STORAGE_QUOTA_EXCEEDED') {
-          showToast('Kritik Hata: Tarayıcı alanı doldu! İşlem iptal edildi ve eski veriler korundu.', 'error');
-        } else {
-          showToast('Kritik Hata: Geri yükleme başarısız oldu, sistem eski haline döndürüldü.', 'error');
-        }
-      } else {
-        financialDataLocked = true;
-        let lockPersisted = false;
-        try {
-          localStorage.setItem('insaTakip_financialDataLocked', 'true');
-          lockPersisted = true;
-        } catch (lockErr) {
-          console.error('localStorage kilit yazımı başarısız:', lockErr);
+        if (isRollbackSuccessful) {
           try {
-            sessionStorage.setItem('insaTakip_financialDataLocked', 'true');
-            lockPersisted = true;
-          } catch (ssErr) {
-            console.error('sessionStorage kilit yazımı başarısız:', ssErr);
+            renderAll();
+          } catch (postRollbackRenderErr) {
+            console.error('Rollback sonrası arayüz çizim hatası:', postRollbackRenderErr);
+            showToast(
+              'Uyarı: Sistem eski haline döndürüldü ancak arayüz çizilirken hata oluştu. Sayfayı yenileyin.',
+              'error'
+            );
+          }
+
+          if (err.message === 'STORAGE_QUOTA_EXCEEDED') {
+            showToast(
+              'Kritik Hata: Tarayıcı alanı doldu! İşlem iptal edildi ve eski veriler korundu.',
+              'error'
+            );
+          } else {
+            showToast(
+              'Kritik Hata: Geri yükleme başarısız oldu, sistem eski haline döndürüldü.',
+              'error'
+            );
+          }
+
+        } else {
+          financialDataLocked = true;
+
+          const lockPersisted =
+            engageFinancialLock('Yedekten geri yükleme ve otomatik rollback doğrulaması başarısız oldu.') === true;
+
+          showToast(
+            'TEHLİKE: Geri yükleme başarısız oldu ve OTOMATİK ROLLBACK DOĞRULAMASI BAŞARISIZ OLDU! Finansal kilit etkinleştirildi. Lütfen hemen manuel yedeğinizi yükleyin.',
+            'error'
+          );
+
+          if (!lockPersisted) {
+            showToast(
+              'KRİTİK HATA: Güvenlik kilidi kalıcı olarak yazılamadı! Sayfayı yenilemeden önce manuel yedeğinizi yükleyin.',
+              'error'
+            );
           }
         }
-        showToast('TEHLİKE: Geri yükleme başarısız oldu ve OTOMATİK ROLLBACK DOĞRULAMASI BAŞARISIZ OLDU! Finansal kilit etkinleştirildi. Lütfen hemen manuel yedeğinizi yükleyin.', 'error');
-        if (!lockPersisted) {
-          showToast('KRİTİK HATA: Güvenlik kilidi kalıcı olarak yazılamadı! Sayfayı yenilemeden önce manuel yedeğinizi yükleyin.', 'error');
-        }
-      }
     } finally {
       event.target.value = '';
     }
@@ -9909,8 +10016,12 @@ function enforceSystemResetJournalOnStartup() {
 
   if (!pending) return;
 
-  engageFinancialLock('Yarım kalmış sistem sıfırlama tespit edildi.');
+  const lockPersisted =
+  engageFinancialLock('Yarım kalmış sistem sıfırlama tespit edildi.') === true;
 
+if (!lockPersisted) {
+  console.error('KRİTİK: Yarım kalmış sıfırlama tespit edildi ancak finansal kilit kalıcı olarak yazılamadı.');
+}
   const notify = () => {
     try {
       showToast(
@@ -9954,6 +10065,9 @@ function verifyStorageAgainstBackup(keys, backup) {
 
 function refreshAllSystemUI() {
   renderAll();
+  if (typeof refreshPlanningUI === 'function') {
+  refreshPlanningUI();
+}
 
   if (typeof updateBudgetPlanningSummary === 'function') {
     updateBudgetPlanningSummary();
@@ -10011,6 +10125,7 @@ function preflightSystemReset() {
     'resetConcreteCalculatorData',
     'recoverConcreteCalculatorData',
     'commitConcreteCalculatorReset',
+    'isConcreteCalculatorLocked',
 
     'resetWorkProgramTasksData',
     'recoverWorkProgramTasksData',
@@ -10041,6 +10156,7 @@ function preflightSystemReset() {
     ['Demir Hesabı', 'isRebarCalculatorLocked'],
     ['Tuğla & Gazbeton', 'isMasonryCalculatorLocked'],
     ['Çimento Hesabı', 'isCementCalculatorLocked'],
+    ['Beton Hesabı', 'isConcreteCalculatorLocked'],
     ['İş Programı', 'isWorkProgramStorageLocked']
   ];
 
@@ -10333,168 +10449,27 @@ if (reloadModuleDataFromStorage() !== true) {
 }
  } catch (err) {
   console.error('Sistem sıfırlama hatası:', err);
-  let rollbackOk = false;
-
-  try {
-    appData.theme = memoryBackup.theme;
-    appData.categoriesData = memoryBackup.categories;
-    materials = memoryBackup.materials;
-    purchases = memoryBackup.purchases;
-    budgetTransactions = memoryBackup.budget;
-    cariList = memoryBackup.cari;
-    activeCariId = memoryBackup.activeCariId;
-    planningMaterials = memoryBackup.planningMaterials;
-    planningMainBudget = memoryBackup.planningMainBudget;
-
-    for (const key of resetKeys) {
-      const info = storageBackup[key];
-      if (info.exists) {
-        localStorage.setItem(key, info.value);
-      } else {
-        localStorage.removeItem(key);
-      }
-    }
-
-    let verified = true;
-
-    for (const key of resetKeys) {
-      const info = storageBackup[key];
-      const currentValue = localStorage.getItem(key);
-
-      if (
-        info.exists !== (currentValue !== null) ||
-        (info.exists && info.value !== currentValue)
-      ) {
-        verified = false;
-        break;
-      }
-    }
-
-  let masonryRecoveryOk = false;
-  let cementRecoveryOk = false;
-  let concreteRecoveryOk = false;
-  let rebarRecoveryOk = false;
-  let progressAgendaRecoveryOk = false;
-  let workProgramRecoveryOk = false;
-   
-  if (verified) {
-    if (rebarResetAttempted) {
-    try {
-      rebarRecoveryOk =
-        typeof window.recoverRebarCalculatorData === 'function' &&
-        window.recoverRebarCalculatorData() === true;
-    } catch (rebarErr) {
-      console.error('Demir geri alma hatası:', rebarErr);
-    }
-  } else {
-    rebarRecoveryOk = true;
+  const rollbackOk = rollbackSystemReset({
+  memoryBackup,
+  storageBackup,
+  resetKeys,
+  attempted: {
+    rebar: rebarResetAttempted,
+    masonry: masonryResetAttempted,
+    cement: cementResetAttempted,
+    concrete: concreteResetAttempted,
+    progressAgenda: progressAgendaResetAttempted,
+    workProgram: workProgramResetAttempted
   }
-if (masonryResetAttempted) {
-  try {
-    masonryRecoveryOk =
-      typeof window.recoverMasonryCalculatorData === 'function' &&
-      window.recoverMasonryCalculatorData() === true;
-  } catch (masonryErr) {
-    console.error('Tuğla & Gazbeton geri alma hatası:', masonryErr);
-  }
-} else {
-  masonryRecoveryOk = true;
-}
-
-  if (cementResetAttempted) {
-  try {
-    cementRecoveryOk =
-      typeof window.recoverCementCalculatorData === 'function' &&
-      window.recoverCementCalculatorData() === true;
-  } catch (cementErr) {
-    console.error('Çimento geri alma hatası:', cementErr);
-  }
-} else {
-  cementRecoveryOk = true;
-}
-  
-if (concreteResetAttempted) {
-  try {
-    concreteRecoveryOk =
-      typeof window.recoverConcreteCalculatorData === 'function' &&
-      window.recoverConcreteCalculatorData() === true;
-  } catch (concreteRecoveryError) {
-    console.error('Beton kayıtları kurtarılamadı:', concreteRecoveryError);
-  }
-} else {
-  concreteRecoveryOk = true;
-}
-
-if (progressAgendaResetAttempted) {
-  try {
-    progressAgendaRecoveryOk =
-      typeof window.reloadConstructionProgressStrict === 'function' &&
-      window.reloadConstructionProgressStrict() === true &&
-      typeof window.reloadAgendaEntries === 'function' &&
-      window.reloadAgendaEntries() === true;
-  } catch (progressAgendaErr) {
-    console.error('Ajanda ve İnşaat İlerlemesi geri alma hatası:', progressAgendaErr);
-  }
-} else {
-  progressAgendaRecoveryOk = true;
-}
-
-if (workProgramResetAttempted) {
-  try {
-    workProgramRecoveryOk =
-      typeof window.recoverWorkProgramTasksData === 'function' &&
-      window.recoverWorkProgramTasksData() === true;
-  } catch (workProgramErr) {
-    console.error('İş Programı geri alma hatası:', workProgramErr);
-  }
-} else {
-  workProgramRecoveryOk = true;
-}
-}
-
-rollbackOk =
-  verified &&
-  masonryRecoveryOk &&
-  cementRecoveryOk &&
-  concreteRecoveryOk &&
-  rebarRecoveryOk &&
-  progressAgendaRecoveryOk &&
-  workProgramRecoveryOk;
-
-  } catch (rollbackErr) {
-    console.error('Sıfırlama rollback hatası:', rollbackErr);
-    rollbackOk = false;
-  }
+});
 
   if (rollbackOk) {
     let uiRefreshOk = false;
 
     try {
-      renderAll();
-      refreshPlanningUI();
-
-      if (typeof window.renderMasonryCalculator !== 'function') {
-        throw new Error('MASONRY_RENDER_UNAVAILABLE');
-      }
-
-      window.renderMasonryCalculator();
-      if (typeof window.renderCementCalculator !== 'function') {
-  throw new Error('CEMENT_RENDER_UNAVAILABLE');
-}
-
-window.renderCementCalculator();
-if (typeof window.renderRebarCalculator !== 'function') {
-  throw new Error('REBAR_RENDER_UNAVAILABLE');
-}
-
-window.renderRebarCalculator();
-
-if (typeof window.renderConcreteCalculator !== 'function') {
-  throw new Error('CONCRETE_RENDER_UNAVAILABLE');
-}
-
-window.renderConcreteCalculator();
-
+     
+     refreshAllSystemUI();
+     
       uiRefreshOk = true;
 
     } catch (renderErr) {
@@ -10554,32 +10529,9 @@ window.renderConcreteCalculator();
 
   // Başarılı: veri kaydedildi, arayüz hatası rollback gerektirmez
    try {
-  renderAll();
-  refreshPlanningUI();
-
-  if (typeof window.renderMasonryCalculator !== 'function') {
-    throw new Error('MASONRY_RENDER_UNAVAILABLE');
-  }
-
-  window.renderMasonryCalculator();
   
-  if (typeof window.renderCementCalculator !== 'function') {
-  throw new Error('CEMENT_RENDER_UNAVAILABLE');
-}
+  refreshAllSystemUI();
 
-window.renderCementCalculator();
-
-if (typeof window.renderRebarCalculator !== 'function') {
-  throw new Error('REBAR_RENDER_UNAVAILABLE');
-}
-
-window.renderRebarCalculator();
-
-if (typeof window.renderConcreteCalculator !== 'function') {
-  throw new Error('CONCRETE_RENDER_UNAVAILABLE');
-}
-
-window.renderConcreteCalculator();
 
 } catch (renderErr) {
   console.error('Sıfırlama sonrası arayüz çizim hatası:', renderErr);
@@ -16353,6 +16305,10 @@ window.commitConcreteCalculatorReset = function () {
   return true;
 };
 
+window.isConcreteCalculatorLocked = function () {
+  return Boolean(storageError);
+};
+
   function saveCalculation(record, replaceId = null) {
     if (storageError) {
       throw new Error(
@@ -17553,7 +17509,27 @@ if (typeof snapshot.exists !== 'boolean') {
       notify(storageError, 'error');
       return false;
     }
+    if (previousRaw !== null) {
+      let parsedRecords;
 
+      try {
+        parsedRecords = JSON.parse(previousRaw);
+      } catch (error) {
+        const reason = 'Demir Hesabı kayıtları bozuk (JSON okunamadı); sıfırlama engellendi.';
+        persistRebarLock(reason, false);
+        console.error('Demir Hesabı sıfırlama öncesi JSON hatası:', error);
+        notify(reason, 'error');
+        return false;
+      }
+
+      if (!Array.isArray(parsedRecords) || !parsedRecords.every(isValidRecord)) {
+        const reason = 'Demir Hesabı kayıtları geçersiz şemada; sıfırlama engellendi.';
+        persistRebarLock(reason, false);
+        notify(reason, 'error');
+        return false;
+      }
+    }
+    
     rebarResetSnapshot = {
       exists: previousRaw !== null,
       raw: previousRaw
