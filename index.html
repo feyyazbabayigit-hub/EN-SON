@@ -10250,7 +10250,15 @@ function updateSystemResetJournalPhase(phase) {
     ) {
       return false;
     }
+const currentPhaseIndex = allowedPhases.indexOf(journal.phase);
+const nextPhaseIndex = allowedPhases.indexOf(phase);
 
+if (
+  currentPhaseIndex === -1 ||
+  nextPhaseIndex < currentPhaseIndex
+) {
+  return false;
+}
     journal.phase = phase;
     journal.updatedAt = Date.now();
 
@@ -10335,10 +10343,7 @@ function verifyStorageAgainstBackup(keys, backup) {
 
 function refreshAllSystemUI() {
   renderAll();
-  if (typeof refreshPlanningUI === 'function') {
-  refreshPlanningUI();
-}
-
+ 
   if (typeof updateBudgetPlanningSummary === 'function') {
     updateBudgetPlanningSummary();
   }
@@ -10660,6 +10665,12 @@ if (!durableBackupResult || durableBackupResult.ok !== true) {
     // saveData() planlama anahtarlarını yazmadığı için ayrıca temizleniyor
     localStorage.removeItem('insaTakip_planningMaterials');
     localStorage.removeItem('insaTakip_planningMainBudget');
+    if (
+  localStorage.getItem('insaTakip_planningMaterials') !== null ||
+  localStorage.getItem('insaTakip_planningMainBudget') !== null
+) {
+  throw new Error('PLANNING_DATA_RESET_VERIFY_FAILED');
+}
     if (saveData() !== true) {
       throw new Error('RESET_SAVE_FAILED');
     }
@@ -10959,10 +10970,15 @@ showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
       const writtenKeys = [];
 
       try {
-        for (const [key, value] of entries) {
-          localStorage.setItem(key, value);
-          writtenKeys.push(key);
-        }
+       for (const [key, value] of entries) {
+  localStorage.setItem(key, value);
+
+  if (localStorage.getItem(key) !== value) {
+    throw new Error(`SAVE_WRITE_VERIFY_FAILED: ${key}`);
+  }
+
+  writtenKeys.push(key);
+}
         return true;
       } catch (err) {
         let revertFailed = false;
@@ -16475,6 +16491,9 @@ addHistoryValue(
 let concreteResetSnapshot = null;
 
 window.resetConcreteCalculatorData = function () {
+  if (window.isConcreteCalculatorLocked()) {
+  return false;
+}
   let previousRaw;
 
   // 1. Önce mevcut kayıtları oku.
@@ -16548,6 +16567,7 @@ window.resetConcreteCalculatorData = function () {
   fields.element.value = 'Kolon';
   fields.count.value = '';
   fields.length.value = '';
+  fields.ton.value = '';
   fields.width.value = '';
   fields.height.value = '';
 
@@ -17878,7 +17898,7 @@ if (typeof snapshot.exists !== 'boolean') {
     fields.count.value = '';
     fields.length.value = '';
     fields.wasteRate.value = '0';
-    fields.calculationMode.value = 'standard';
+    fields.calculationMode.value = 'piece';
     updateCalculationModeUI();
 
     updateUnitWeight();
@@ -20001,8 +20021,9 @@ window.reloadMasonryCalculations = function () {
     }
   }
 
-  function persistLock() {
+  function persistLock(reason) {
     storageReadBlocked = true;
+    storageError = reason || 'Çimento Hesabı güvenlik kilidi etkinleştirildi.';
 
     let localVerified = false;
     let sessionVerified = false;
@@ -20930,6 +20951,7 @@ function loadCalculations() {
       renderCementCalculator();
 
       storageReadBlocked = false;
+      storageError = null;
 
       return true;
 
