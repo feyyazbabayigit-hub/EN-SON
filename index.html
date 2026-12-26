@@ -3427,6 +3427,207 @@ window.exportSystemData = exportSystemData;
 
       return state;
     })();
+    
+        // Merkezi Çoklu Sekme Kilit ve Yaşam Döngüsü Katmanı \\
+
+    const STORAGE_WRITE_LOCK_NAME = 'santiyepro_storage_write';
+
+    const CROSS_TAB_CORE_KEYS = Object.freeze([
+      'insaTakip_materials',
+      'insaTakip_purchases',
+      'insaTakip_budget',
+      'insaTakip_cariList',
+      'insaTakip_categories',
+      'insaTakip_theme',
+      'insaTakip_planningMaterials',
+      'insaTakip_planningMainBudget',
+      'insaTakip_concreteCalculations',
+      'insaTakip_rebarCalculations',
+      'insaTakip_masonryCalculations',
+      'insaTakip_cementCalculations',
+      'insaTakip_constructionProgress',
+      'insaTakip_agendaEntries',
+      'insaTakip_workProgramTasks',
+      'insaTakip_systemResetInProgress',
+      'insaTakipResetBackup'
+    ]);
+
+    const CROSS_TAB_LOCK_KEYS = Object.freeze([
+      'insaTakip_financialDataLocked',
+      'insaTakipLock_concreteCalculations',
+      'insaTakipLock_rebarCalculations',
+      'insaTakip_masonryCalculatorLocked',
+      'insaTakip_cementCalculatorLocked'
+    ]);
+
+    const CROSS_TAB_CORRUPT_PREFIXES = Object.freeze([
+      'insaTakipCorrupt_workProgramTasks_',
+      'insaTakipCorrupt_rebarCalculations_',
+      'insaTakipCorrupt_masonryCalculations_',
+      'insaTakipCorrupt_cementCalculations_'
+    ]);
+
+    const {
+      isValidStorageLockToken,
+      assertValidStorageLockToken,
+      hasCrossTabConflict,
+      getCrossTabConflictKeys,
+      runWithExclusiveStorageLock
+    } = (() => {
+      const activeTokens = new WeakMap();
+      let activeCriticalOpCount = 0;
+      let crossTabConflictDetected = false;
+      const crossTabConflictKeys = new Set();
+
+      function beginCriticalOperation() {
+        activeCriticalOpCount += 1;
+        return activeCriticalOpCount;
+      }
+
+      function endCriticalOperation() {
+        activeCriticalOpCount = Math.max(0, activeCriticalOpCount - 1);
+        return activeCriticalOpCount;
+      }
+
+      function issueScopedToken(kind) {
+        const token = Object.freeze({
+          kind,
+          issuedAt: Date.now()
+        });
+        const record = { active: true, kind };
+        activeTokens.set(token, record);
+        return {
+          token,
+          revoke() {
+            record.active = false;
+            activeTokens.delete(token);
+          }
+        };
+      }
+
+      function isValidStorageLockToken(token) {
+        if (!token || typeof token !== 'object') return false;
+        const record = activeTokens.get(token);
+        return Boolean(record && record.active === true);
+      }
+
+      function assertValidStorageLockToken(token) {
+        if (!isValidStorageLockToken(token)) {
+          const err = new Error('INVALID_OR_MISSING_STORAGE_LOCK_TOKEN');
+          err.code = 'INVALID_OR_MISSING_STORAGE_LOCK_TOKEN';
+          throw err;
+        }
+      }
+
+      function hasCrossTabConflict() {
+        return crossTabConflictDetected === true;
+      }
+
+      function getCrossTabConflictKeys() {
+        return Array.from(crossTabConflictKeys);
+      }
+
+      function markCrossTabConflict(keys, message) {
+        crossTabConflictDetected = true;
+        keys.forEach((k) => crossTabConflictKeys.add(k));
+        console.warn('Çoklu sekme uyarısı:', message, keys);
+        if (typeof showToast === 'function') {
+          showToast(message, 'error');
+        }
+      }
+
+      window.addEventListener('beforeunload', (e) => {
+        if (activeCriticalOpCount > 0) {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      });
+
+      window.addEventListener('storage', (e) => {
+        if (!e) return;
+
+        // Başka sekmede localStorage.clear() çağrıldığında e.key === null gelir
+        if (e.key === null) {
+          markCrossTabConflict(
+            [
+              ...CROSS_TAB_CORE_KEYS,
+              ...CROSS_TAB_LOCK_KEYS,
+              ...CROSS_TAB_CORRUPT_PREFIXES
+            ],
+            'Güvenlik uyarısı: Başka bir sekmede tüm yerel depolama temizlendi. Veri kaybını önlemek için sayfayı yenileyin.'
+          );
+          return;
+        }
+
+        if (typeof e.key !== 'string') return;
+
+        if (CROSS_TAB_LOCK_KEYS.includes(e.key) && e.newValue === 'true') {
+          markCrossTabConflict(
+            [e.key],
+            'Güvenlik uyarısı: Başka bir sekmede kilit etkinleştirildi. İşlem yapmadan önce sayfayı yenileyin.'
+          );
+          return;
+        }
+
+        if (
+          CROSS_TAB_CORE_KEYS.includes(e.key) ||
+          CROSS_TAB_CORRUPT_PREFIXES.some((prefix) => e.key.startsWith(prefix))
+        ) {
+          markCrossTabConflict(
+            [e.key],
+            'Uyarı: Veriler başka bir sekmede güncellendi. Kayıt yapmadan önce sayfayı yenileyin.'
+          );
+        }
+      });
+
+      async function executeWithScopedToken(kind, fn) {
+        const scoped = issueScopedToken(kind);
+        beginCriticalOperation();
+        try {
+          return await fn(scoped.token);
+        } finally {
+          scoped.revoke();
+          endCriticalOperation();
+        }
+      }
+
+      async function runWithExclusiveStorageLock(fn, options = {}) {
+        if (typeof fn !== 'function') {
+          const err = new Error('LOCK_CALLBACK_INVALID');
+          err.code = 'LOCK_CALLBACK_INVALID';
+          throw err;
+        }
+
+        const hasWebLocks =
+          typeof navigator !== 'undefined' &&
+          !!navigator.locks &&
+          typeof navigator.locks.request === 'function';
+
+        if (!hasWebLocks) {
+          if (options.allowUnsafeSingleTab !== true) {
+            const err = new Error('WEB_LOCKS_UNAVAILABLE');
+            err.code = 'WEB_LOCKS_UNAVAILABLE';
+            throw err;
+          }
+          return executeWithScopedToken('unsafe-single-tab', fn);
+        }
+
+        return navigator.locks.request(
+          STORAGE_WRITE_LOCK_NAME,
+          { mode: 'exclusive' },
+          () => executeWithScopedToken('web-lock', fn)
+        );
+      }
+
+      return {
+        isValidStorageLockToken,
+        assertValidStorageLockToken,
+        hasCrossTabConflict,
+        getCrossTabConflictKeys,
+        runWithExclusiveStorageLock
+      };
+    })();
+  
 
     function normalizeObjectArray(parsed) {
       if (!Array.isArray(parsed)) return null;
@@ -11022,6 +11223,95 @@ showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
       }
     }
 
+
+function saveDataUnlocked(lockToken) {
+  assertValidStorageLockToken(lockToken);
+
+  const entries = [
+    ['insaTakip_materials', JSON.stringify(materials)],
+    ['insaTakip_purchases', JSON.stringify(purchases)],
+    ['insaTakip_budget', JSON.stringify(budgetTransactions)],
+    ['insaTakip_cariList', JSON.stringify(cariList)],
+    ['insaTakip_categories', JSON.stringify(appData.categoriesData)],
+    ['insaTakip_theme', appData.theme]
+  ];
+
+  const previousValues = new Map();
+
+  for (const [key] of entries) {
+    try {
+      previousValues.set(key, localStorage.getItem(key));
+    } catch (readErr) {
+      console.error(`saveData ön yedek okuma hatası [${key}]:`, readErr);
+      throw new Error(`SAVE_BACKUP_FAILED: ${key}`);
+    }
+  }
+
+  const writtenKeys = [];
+
+  try {
+    for (const [key, value] of entries) {
+      localStorage.setItem(key, value);
+
+      if (localStorage.getItem(key) !== value) {
+        throw new Error(`SAVE_WRITE_VERIFY_FAILED: ${key}`);
+      }
+
+      writtenKeys.push(key);
+    }
+
+    return true;
+
+  } catch (err) {
+    let revertFailed = false;
+
+    for (let i = writtenKeys.length - 1; i >= 0; i--) {
+      const key = writtenKeys[i];
+      const prevVal = previousValues.get(key);
+
+      try {
+        if (prevVal !== null && prevVal !== undefined) {
+          localStorage.setItem(key, prevVal);
+        } else {
+          localStorage.removeItem(key);
+        }
+
+        if (localStorage.getItem(key) !== prevVal) {
+          throw new Error(`SAVE_ROLLBACK_VERIFY_FAILED: ${key}`);
+        }
+
+      } catch (revertErr) {
+        revertFailed = true;
+        console.error(`saveData geri alma hatası [${key}]:`, revertErr);
+      }
+    }
+
+    if (revertFailed) {
+      const lockPersisted = engageFinancialLock(
+        'saveData geri alma başarısız.'
+      );
+
+      if (!lockPersisted && typeof showToast === 'function') {
+        showToast(
+          'KRİTİK HATA: Kayıt geri alınamadı ve güvenlik kilidi (localStorage / sessionStorage) kalıcı yazılamadı!',
+          'error'
+        );
+      }
+    }
+
+    console.error('saveData kayıt hatası:', err);
+    throw err;
+  }
+}
+
+async function saveDataWithLock(options = {}) {
+  return runWithExclusiveStorageLock(
+    async (lockToken) => saveDataUnlocked(lockToken),
+    options
+  );
+}
+
+
     function createPerfectSnapshotManager(stateObj) {
       const backup = JSON.parse(JSON.stringify(stateObj));
       return {
@@ -16384,7 +16674,7 @@ function renderCalculationTotals() {
   }
 
   function deleteCalculation(id) {
-    if (storageError) {
+  if (window.isConcreteCalculatorLocked()) {
       throw new Error('Kayıtlar okunamadığı için silme işlemi yapılamıyor.');
     }
 
@@ -16695,7 +16985,7 @@ window.isConcreteCalculatorLocked = function () {
 };
 
   function saveCalculation(record, replaceId = null) {
-    if (storageError) {
+    if (window.isConcreteCalculatorLocked()) {
       throw new Error(
         'Önceki kayıtlar okunamadığı için yeni kayıt güvenle kaydedilemedi.'
       );
