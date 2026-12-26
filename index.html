@@ -16567,7 +16567,6 @@ window.resetConcreteCalculatorData = function () {
   fields.element.value = 'Kolon';
   fields.count.value = '';
   fields.length.value = '';
-  fields.ton.value = '';
   fields.width.value = '';
   fields.height.value = '';
 
@@ -17897,6 +17896,7 @@ if (typeof snapshot.exists !== 'boolean') {
     fields.diameter.value = '12';
     fields.count.value = '';
     fields.length.value = '';
+    fields.ton.value = '';
     fields.wasteRate.value = '0';
     fields.calculationMode.value = 'piece';
     updateCalculationModeUI();
@@ -19377,6 +19377,7 @@ window.reloadMasonryCalculations = function () {
   let calculations = [];
   let lastResultId = null;
   let storageReadBlocked = false;
+  let storageError = null;
   let resetSnapshot = null;
 
   /* =====================================================
