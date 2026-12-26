@@ -17794,7 +17794,7 @@ if (typeof snapshot.exists !== 'boolean') {
 
 
   function resetRebarCalculatorData() {
-        if (isRebarLocked()) {
+        if (rebarLockInMemory || isRebarLocked()) {
       storageError =
         'Demir Hesabı veri güvenliği kilitli; kurtarma tamamlanmadan sıfırlama yapılamaz.';
       notify(storageError, 'error');
@@ -17870,7 +17870,7 @@ if (typeof snapshot.exists !== 'boolean') {
     calculations = [];
     storageReadBlocked = false;
     storageError = null;
-    editingCalculationId = null;
+    clearEditState();
 
     fields.floor.value = 'Temel';
     fields.element.value = 'Kolon';
@@ -17878,8 +17878,8 @@ if (typeof snapshot.exists !== 'boolean') {
     fields.count.value = '';
     fields.length.value = '';
     fields.wasteRate.value = '0';
-    fields.submitButton.textContent = 'Hesapla ve Kaydet';
-    fields.cancelEdit.hidden = true;
+    fields.calculationMode.value = 'standard';
+    updateCalculationModeUI();
 
     updateUnitWeight();
     renderTotals();
@@ -18953,6 +18953,7 @@ function resetMasonryCalculatorData() {
   }
 
   let previousSnapshot = null;
+  let previousDataValidated = false;
 
   try {
     const previousRaw = localStorage.getItem(STORAGE_KEY);
@@ -18970,6 +18971,7 @@ function resetMasonryCalculatorData() {
     }
 
     resetSnapshot = previousSnapshot;
+    previousDataValidated = true;
 
     localStorage.removeItem(STORAGE_KEY);
 
@@ -18989,6 +18991,18 @@ function resetMasonryCalculatorData() {
     return true;
 
   } catch (error) {
+    if (!previousDataValidated) {
+  persistLock(
+    'Tuğla & Gazbeton sıfırlama öncesi veri doğrulanamadı. Güvenlik kilidi etkin.'
+  );
+
+  notify(
+    'Mevcut kayıtlar doğrulanamadığı için sıfırlama engellendi. Verilere dokunulmadı.',
+    'error'
+  );
+
+  return false;
+}
     console.error('Tuğla & Gazbeton sıfırlama hatası:', error);
 
     try {
@@ -20873,7 +20887,8 @@ function loadCalculations() {
       return false;
     }
 
-    let previousSnapshot = null;
+  let previousSnapshot = null;
+  let previousDataValidated = false;
 
     try {
       const previousRaw =
@@ -20896,6 +20911,7 @@ function loadCalculations() {
       }
 
       resetSnapshot = previousSnapshot;
+      previousDataValidated = true;
 
       localStorage.removeItem(STORAGE_KEY);
 
@@ -20918,6 +20934,18 @@ function loadCalculations() {
       return true;
 
     } catch (error) {
+      if (!previousDataValidated) {
+  persistLock(
+    'Çimento Hesabı sıfırlama öncesi veri doğrulanamadı. Güvenlik kilidi etkin.'
+  );
+
+  notify(
+    'Mevcut kayıtlar doğrulanamadığı için sıfırlama engellendi. Verilere dokunulmadı.',
+    'error'
+  );
+
+  return false;
+}
       console.error(
         'Çimento Hesabı sıfırlama hatası:',
         error
