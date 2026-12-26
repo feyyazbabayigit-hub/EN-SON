@@ -10983,46 +10983,39 @@ showToast('Tüm sistem verileri ve cari hesaplar sıfırlandı.', 'success');
       } catch (err) {
         let revertFailed = false;
 
-        for (let i = writtenKeys.length - 1; i >= 0; i--) {
-          const key = writtenKeys[i];
-          const prevVal = previousValues.get(key);
-          try {
-            if (prevVal !== null && prevVal !== undefined) {
-              localStorage.setItem(key, prevVal);
-            } else {
-              localStorage.removeItem(key);
-            }
-          } catch (revertErr) {
-            revertFailed = true;
-            console.error(`saveData geri alma hatası [${key}]:`, revertErr);
-          }
-        }
+     for (let i = writtenKeys.length - 1; i >= 0; i--) {
+  const key = writtenKeys[i];
+  const prevVal = previousValues.get(key);
+
+  try {
+    if (prevVal !== null && prevVal !== undefined) {
+      localStorage.setItem(key, prevVal);
+    } else {
+      localStorage.removeItem(key);
+    }
+
+    if (localStorage.getItem(key) !== prevVal) {
+      throw new Error(`SAVE_ROLLBACK_VERIFY_FAILED: ${key}`);
+    }
+
+  } catch (revertErr) {
+    revertFailed = true;
+    console.error(`saveData geri alma hatası [${key}]:`, revertErr);
+  }
+}
 
         if (revertFailed) {
-          if (typeof financialDataLocked !== 'undefined') {
-            financialDataLocked = true;
-          }
+  const lockPersisted = engageFinancialLock(
+    'saveData geri alma başarısız.'
+  );
 
-          let lockPersisted = false;
-          try {
-            localStorage.setItem('insaTakip_financialDataLocked', 'true');
-            lockPersisted = true;
-          } catch (lockErr) {
-            try {
-              sessionStorage.setItem('insaTakip_financialDataLocked', 'true');
-              lockPersisted = true;
-            } catch (ssErr) {
-              console.error('SessionStorage kilit yedeği yazılamadı:', ssErr);
-            }
-          }
-
-          if (!lockPersisted && typeof showToast === 'function') {
-            showToast(
-              'KRİTİK HATA: Kayıt geri alınamadı ve güvenlik kilidi (localStorage / sessionStorage) kalıcı yazılamadı!',
-              'error'
-            );
-          }
-        }
+  if (!lockPersisted && typeof showToast === 'function') {
+    showToast(
+      'KRİTİK HATA: Kayıt geri alınamadı ve güvenlik kilidi (localStorage / sessionStorage) kalıcı yazılamadı!',
+      'error'
+    );
+  }
+}
 
         console.error('saveData kayıt hatası:', err);
         throw err;
@@ -16126,7 +16119,48 @@ window.renderWorkProgramTasks();
  let calculations = [];
 let editingCalculationId = null;
 let storageError = null;
+const LOCK_KEY = 'insaTakipLock_concreteCalculations';
+function persistConcreteLock(reason) {
+  storageError = reason || 'Beton hesaplayıcı veri güvenliği kilitlendi.';
 
+  let persisted = false;
+
+  try {
+    localStorage.setItem(LOCK_KEY, 'true');
+    persisted = localStorage.getItem(LOCK_KEY) === 'true';
+  } catch (error) {
+    console.error('Beton kalıcı kilidi yazılamadı:', error);
+  }
+
+  try {
+    sessionStorage.setItem(LOCK_KEY, 'true');
+    persisted = sessionStorage.getItem(LOCK_KEY) === 'true' || persisted;
+  } catch (error) {
+    console.error('Beton oturum kilidi yazılamadı:', error);
+  }
+
+  return persisted;
+}
+
+function clearConcreteLock() {
+  try {
+    localStorage.removeItem(LOCK_KEY);
+    sessionStorage.removeItem(LOCK_KEY);
+
+    if (
+      localStorage.getItem(LOCK_KEY) === 'true' ||
+      sessionStorage.getItem(LOCK_KEY) === 'true'
+    ) {
+      return false;
+    }
+
+    storageError = null;
+    return true;
+  } catch (error) {
+    console.error('Beton kilidi kaldırılamadı:', error);
+    return false;
+  }
+}
   function notify(message, type) {
     if (typeof window.showToast === 'function') {
       window.showToast(message, type || 'error');
@@ -16546,7 +16580,9 @@ window.resetConcreteCalculatorData = function () {
         throw new Error('Beton kayıtları geri yüklenemedi.');
       }
     } catch (restoreError) {
-      storageError = 'Beton kayıtları geri yüklenemedi. Veri güvenliği kilitlendi.';
+     persistConcreteLock(
+      'Beton kayıtları geri yüklenemedi. Veri güvenliği kilitlendi.'
+);
       console.error('Beton sıfırlama geri yükleme hatası:', restoreError);
       return false;
     }
@@ -16558,11 +16594,16 @@ window.resetConcreteCalculatorData = function () {
   }
 
   // 5. Belleği ve formu sıfırla.
-  calculations = [];
-  editingCalculationId = null;
-  storageError = null;
+calculations = [];
+editingCalculationId = null;
 
-  calculateButton.textContent = 'Hesapla ve Kaydet';
+if (!clearConcreteLock()) {
+  persistConcreteLock('Beton sıfırlama sonrası güvenlik kilidi doğrulanamadı.');
+  return false;
+}
+
+calculateButton.textContent = 'Hesapla ve Kaydet';
+
 
   fields.element.value = 'Kolon';
   fields.count.value = '';
@@ -16609,20 +16650,26 @@ window.recoverConcreteCalculatorData = function () {
     renderCalculationTotals();
     renderHistory();
 
-    concreteResetSnapshot = null;
-    return true;
+    if (!clearConcreteLock()) {
+  throw new Error('Beton güvenlik kilidi kaldırılamadı.');
+}
+
+concreteResetSnapshot = null;
+return true;
   } catch (error) {
-    storageError = 'Beton kayıtları kurtarılamadı; veri güvenliği kilitlendi.';
+    persistConcreteLock(
+  'Beton kayıtları kurtarılamadı; veri güvenliği kilitlendi.'
+);
     console.error('Beton kayıt kurtarma hatası:', error);
     return false;
   }
 };
 
 window.commitConcreteCalculatorReset = function () {
-  if (storageError) {
-    return false;
-  }
-
+  
+if (window.isConcreteCalculatorLocked()) {
+  return false;
+}
   if (!concreteResetSnapshot) {
     return true;
   }
@@ -16632,7 +16679,19 @@ window.commitConcreteCalculatorReset = function () {
 };
 
 window.isConcreteCalculatorLocked = function () {
-  return Boolean(storageError);
+  if (storageError) return true;
+
+  try {
+    if (localStorage.getItem(LOCK_KEY) === 'true') return true;
+  } catch (error) {
+    return true;
+  }
+
+  try {
+    return sessionStorage.getItem(LOCK_KEY) === 'true';
+  } catch (error) {
+    return true;
+  }
 };
 
   function saveCalculation(record, replaceId = null) {
@@ -21113,6 +21172,7 @@ function loadCalculations() {
 
       storageReadBlocked = false;
       resetSnapshot = null;
+      storageError = null;
 
       updateLockUI();
 
